@@ -29,6 +29,12 @@ def attach_legacy_ref(platform_run_id: int, legacy_run_id: int) -> None:
     sync_job_platform.attach_legacy_ref(platform_run_id, legacy_run_id)
 
 
+def attach_bom_evidence(run_id: int, snapshot_id: int) -> None:
+    from tplus_datahub.jobs import sync_state
+
+    sync_state.attach_sync_run_to_bom_evidence(run_id, snapshot_id)
+
+
 def connect_if_configured() -> Any | None:
     if psycopg is None:
         return None
@@ -383,6 +389,12 @@ def finish_full_request(request_id: int, status: str, exit_code: int, detail: di
                 (status, run_id, Jsonb(error_json), request_id),
             )
         conn.commit()
+    full_snapshot_id = detail.get("full_snapshot_id")
+    if full_snapshot_id is not None:
+        try:
+            attach_bom_evidence(run_id, int(full_snapshot_id))
+        except Exception:  # noqa: BLE001 - legacy run 已提交，证据挂接必须 fail-open
+            print("[tplus] bom sync run evidence attach failed")
     platform_run_id = detail.get("platform_run_id")
     if platform_run_id is not None:
         try:
@@ -425,3 +437,9 @@ def finish_bom_request(request_id: int, status: str, exit_code: int, detail: dic
                 (status, run_id, Jsonb({} if status == "success" else detail), request_id),
             )
         conn.commit()
+    full_snapshot_id = detail.get("full_snapshot_id")
+    if full_snapshot_id is not None:
+        try:
+            attach_bom_evidence(run_id, int(full_snapshot_id))
+        except Exception:  # noqa: BLE001 - request 已提交，证据挂接 fail-open
+            print("[tplus] bom sync run evidence attach failed")

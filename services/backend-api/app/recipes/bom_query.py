@@ -6,12 +6,18 @@ import os
 import re
 import threading
 import uuid
+from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 import pandas as pd
+try:
+    import psycopg
+except ImportError:  # pragma: no cover
+    psycopg = None
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -61,6 +67,25 @@ OUTPUT_COLUMNS = [
     "默认BOM",
     "停用",
 ]
+
+HISTORY_META_COLUMNS = [
+    "修订ID",
+    "修订号",
+    "历史状态",
+    "是否历史",
+    "发现时间",
+    "变更类型",
+    "归档时间",
+    "源端未见时间",
+    "同步批次",
+]
+
+HISTORY_STATUS_LABELS = {
+    "current": "现行",
+    "disabled": "停用",
+    "superseded": "已被替换",
+    "missing": "源端未见",
+}
 
 PRICE_COLUMNS = [
     "系统单价",
@@ -160,6 +185,7 @@ class RecipeQueryResult:
     summary: pd.DataFrame
     default_bom: str
     include_disabled: bool
+    include_history: bool = False
 
     @property
     def match_count(self) -> int:
@@ -169,7 +195,25 @@ class RecipeQueryResult:
     def recipe_count(self) -> int:
         if self.detail.empty:
             return 0
-        return len(self.detail[["版本号_子件", "父件编码"]].drop_duplicates())
+        key_cols = ["版本号_子件", "父件编码"]
+        if "修订ID" in self.detail.columns:
+            key_cols = ["版本号_子件", "父件编码", "修订ID"]
+        return len(self.detail[key_cols].drop_duplicates())
+
+    @property
+    def history_ids(self) -> list[int]:
+        if self.detail.empty or "修订ID" not in self.detail.columns:
+            return []
+        ids: list[int] = []
+        seen: set[int] = set()
+        for raw in self.detail["修订ID"].tolist():
+            text = normalize_cell(raw)
+            if text.isdigit():
+                val = int(text)
+                if val not in seen:
+                    seen.add(val)
+                    ids.append(val)
+        return ids
 
     def preview_rows(self, limit: int = 20) -> list[dict[str, object]]:
         preview = self.detail.head(max(limit, 1)).copy()
@@ -329,33 +373,47 @@ def compute_ratio_series(df: pd.DataFrame) -> pd.Series:
         df.get("版本号_子件").astype(str).str.strip().fillna("")
         .str.cat(df.get("父件编码").astype(str).str.strip().fillna(""), sep="||")
     )
+    if "修订ID" in df.columns:
+        group_key = group_key.str.cat(df.get("修订ID").astype(str).str.strip().fillna(""), sep="||")
     denom = qty_kg.where(mask, 0).groupby(group_key).transform("sum")
     return (qty_kg / denom).where(mask & (denom > 0))
 
 
 def _dedup_items(df: pd.DataFrame) -> pd.DataFrame:
     keys = ["版本号_子件", "父件编码", "子件编码"]
+    if "修订ID" in df.columns:
+        keys = ["修订ID", "版本号_子件", "父件编码", "子件编码"]
     if any(key not in df.columns for key in keys):
         return df
     tmp = df[keys].astype(str).apply(lambda series: series.str.strip())
     return df.loc[~tmp.duplicated(subset=keys, keep="first")].copy()
 
 
-def _detail_from_merged(merged: pd.DataFrame) -> pd.DataFrame:
+def _detail_from_merged(merged: pd.DataFrame, *, include_history_cols: bool = False) -> pd.DataFrame:
     columns = [column for column in CUSTOM_COLUMNS_ORDER if column in merged.columns]
     columns.extend(column for column in PRICE_COLUMNS if column in merged.columns and column not in columns)
+    if include_history_cols:
+        columns.extend(column for column in HISTORY_META_COLUMNS if column in merged.columns and column not in columns)
     aligned = merged.reindex(columns=columns).copy()
     if "比例" not in aligned.columns:
         aligned["比例"] = compute_ratio_series(aligned)
     aligned = _dedup_items(aligned)
-    for column in ["版本号_子件", "父件编码", "子件编码", "父件名称", "子件名称", "规格型号_子件", "计量单位_子件", "默认BOM", "停用"]:
+    text_fields = ["版本号_子件", "父件编码", "子件编码", "父件名称", "子件名称", "规格型号_子件", "计量单位_子件", "默认BOM", "停用"]
+    if include_history_cols:
+        text_fields.extend(["修订ID", "修订号", "历史状态", "发现时间", "变更类型", "归档时间", "源端未见时间", "同步批次"])
+    for column in text_fields:
         if column not in aligned.columns:
             aligned[column] = ""
         aligned[column] = aligned[column].map(normalize_cell)
+    if include_history_cols:
+        if "是否历史" not in aligned.columns:
+            aligned["是否历史"] = False
+        aligned["是否历史"] = aligned["是否历史"].map(lambda v: bool(v) if isinstance(v, bool) else str(v).strip().lower() in {"1", "true", "是"})
     aligned["需用数量"] = pd.to_numeric(aligned.get("需用数量"), errors="coerce")
     aligned["比例"] = pd.to_numeric(aligned.get("比例"), errors="coerce")
     aligned["系统单价"] = _first_numeric_column(aligned, PRICE_COLUMNS)
-    return aligned.reindex(columns=OUTPUT_COLUMNS)
+    target_cols = list(OUTPUT_COLUMNS) + (list(HISTORY_META_COLUMNS) if include_history_cols else [])
+    return aligned.reindex(columns=target_cols)
 
 
 def _first_numeric_column(df: pd.DataFrame, columns: list[str]) -> pd.Series:
@@ -449,18 +507,27 @@ def _query_match_mask(detail: pd.DataFrame, keywords: list[str]) -> pd.Series:
 
 
 def build_group_summary(detail: pd.DataFrame) -> pd.DataFrame:
+    has_history = "修订ID" in detail.columns
     columns = ["版本号_子件", "父件编码", "父件名称", "明细行数", "需用数量合计", "比例合计", "停用"]
+    if has_history:
+        columns.extend(["修订ID", "修订号", "历史状态", "发现时间"])
     if detail.empty:
         return pd.DataFrame(columns=columns)
+    group_cols = ["版本号_子件", "父件编码", "修订ID"] if has_history else ["版本号_子件", "父件编码"]
+    agg_spec: dict[str, tuple[str, str]] = {
+        "父件名称": ("父件名称", "first"),
+        "明细行数": ("子件编码", "size"),
+        "需用数量合计": ("需用数量", "sum"),
+        "比例合计": ("比例", "sum"),
+        "停用": ("停用", "first"),
+    }
+    if has_history:
+        agg_spec["修订号"] = ("修订号", "first")
+        agg_spec["历史状态"] = ("历史状态", "first")
+        agg_spec["发现时间"] = ("发现时间", "first")
     return (
-        detail.groupby(["版本号_子件", "父件编码"], as_index=False, dropna=False)
-        .agg(
-            父件名称=("父件名称", "first"),
-            明细行数=("子件编码", "size"),
-            需用数量合计=("需用数量", "sum"),
-            比例合计=("比例", "sum"),
-            停用=("停用", "first"),
-        )
+        detail.groupby(group_cols, as_index=False, dropna=False)
+        .agg(**agg_spec)
         .sort_values(["停用", "版本号_子件", "父件编码"], kind="stable")
         .reindex(columns=columns)
     )
@@ -485,22 +552,222 @@ def _apply_scope_filter(detail: pd.DataFrame, default_bom: str | None, include_d
 
 
 def _version_keys(detail: pd.DataFrame) -> pd.Series:
-    """配方版本的唯一键＝父件编码 + 版本号；同一父件的不同版本必须分开算。"""
-    return detail["父件编码"].map(normalize_cell) + _VERSION_KEY_SEP + detail["版本号_子件"].map(normalize_cell)
+    """配方版本的唯一键＝父件编码 + 版本号（历史模式下叠加修订ID）；同一版本不同修订必须分开算。"""
+    base = detail["父件编码"].map(normalize_cell) + _VERSION_KEY_SEP + detail["版本号_子件"].map(normalize_cell)
+    if "修订ID" in detail.columns:
+        rev_id = detail["修订ID"].map(normalize_cell)
+        return base + _VERSION_KEY_SEP + rev_id
+    return base
+
+
+def _nested_text(row: Mapping[str, Any], key: str, nested_key: str) -> str:
+    value = row.get(key)
+    if isinstance(value, Mapping):
+        return normalize_cell(value.get(nested_key))
+    return ""
+
+
+def _boolish_flag(value: Any) -> str:
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    lowered = normalize_cell(value).lower()
+    if lowered in {"1", "true", "是", "yes"}:
+        return "1"
+    if lowered in {"0", "false", "否", "no", ""}:
+        return "0"
+    return normalize_cell(value)
+
+
+def _fmt_iso_dt(value: Any) -> str:
+    if value is None:
+        return ""
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value).strip()
+
+
+def _history_rows_to_detail(rows: list[tuple[Any, ...]]) -> pd.DataFrame:
+    """将数据库 tplus_bom_history 行集展开为包含独立比例和历史元数据的明细 DataFrame。"""
+    merged_rows: list[dict[str, Any]] = []
+    for (
+        hist_id,
+        bom_code,
+        bom_name,
+        bom_version,
+        revision,
+        raw_json,
+        change_type,
+        is_active,
+        lifecycle_status,
+        source_sync_run_id,
+        discovered_at,
+        archived_at,
+        missing_since,
+    ) in rows:
+        raw = raw_json if isinstance(raw_json, Mapping) else {}
+        parent_code = normalize_cell(raw.get("Code") or raw.get("code") or bom_code)
+        parent_name = normalize_cell(raw.get("Name") or raw.get("name") or bom_name)
+        version = normalize_cell(raw.get("Version") or raw.get("version") or bom_version)
+        default_bom = _boolish_flag(raw.get("IsDefaultBom") if "IsDefaultBom" in raw else raw.get("is_default_bom"))
+        disabled = _boolish_flag(raw.get("Disabled") if "Disabled" in raw else raw.get("disabled"))
+        status = normalize_cell(lifecycle_status) or ("disabled" if disabled == "1" else ("current" if is_active else "superseded"))
+        is_history = status in {"superseded", "missing"} or (not bool(is_active))
+        if not is_history and status in {"current", "disabled"}:
+            disabled = "1" if status == "disabled" else "0"
+        discovered_str = _fmt_iso_dt(discovered_at)
+        archived_str = _fmt_iso_dt(archived_at)
+        missing_str = _fmt_iso_dt(missing_since)
+        children = raw.get("BOMChilds") or raw.get("BOMChildDTOs") or []
+        if not isinstance(children, list) or not children:
+            continue
+        for child in children:
+            if not isinstance(child, Mapping):
+                continue
+            inv = child.get("Inventory") if isinstance(child.get("Inventory"), Mapping) else {}
+            child_code = normalize_cell(child.get("Code") or inv.get("Code"))
+            child_name = normalize_cell(child.get("Name") or inv.get("Name"))
+            child_spec = normalize_cell(child.get("Specification") or inv.get("Specification"))
+            unit_name = _nested_text(child, "Unit", "Name") or normalize_cell(child.get("UnitName") or child.get("Unit"))
+            qty = child.get("RequiredQuantity") if child.get("RequiredQuantity") is not None else child.get("Quantity")
+            merged_rows.append(
+                {
+                    "版本号_子件": version,
+                    "父件编码": parent_code,
+                    "子件编码": child_code,
+                    "父件名称": parent_name,
+                    "子件名称": child_name,
+                    "规格型号_子件": child_spec,
+                    "计量单位_子件": unit_name,
+                    "需用数量": qty,
+                    "系统单价": child.get("SystemPrice") or child.get("Price"),
+                    "默认BOM": default_bom,
+                    "停用": disabled,
+                    "修订ID": str(hist_id),
+                    "修订号": str(revision if revision is not None else 1),
+                    "历史状态": status,
+                    "是否历史": bool(is_history),
+                    "发现时间": discovered_str,
+                    "变更类型": normalize_cell(change_type),
+                    "归档时间": archived_str,
+                    "源端未见时间": missing_str,
+                    "同步批次": str(source_sync_run_id) if source_sync_run_id is not None else "",
+                }
+            )
+    if not merged_rows:
+        return pd.DataFrame(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
+    return _detail_from_merged(pd.DataFrame(merged_rows), include_history_cols=True)
+
+
+def load_history_detail_from_db(*, history_ids: list[int] | None = None) -> pd.DataFrame:
+    """从数据库读取 tplus_bom_history（只读历史与现行修订全集，或指定的冻结 history_ids）。"""
+    if psycopg is None:
+        return pd.DataFrame(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        return pd.DataFrame(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
+    if history_ids is not None and len(history_ids) == 0:
+        return pd.DataFrame(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
+    try:
+        with closing(psycopg.connect(database_url, connect_timeout=3)) as conn:
+            with conn.cursor() as cur:
+                base_sql = """
+                    SELECT id, bom_code, bom_name, bom_version, revision, raw_json,
+                           change_type, is_active, lifecycle_status, source_sync_run_id,
+                           discovered_at, archived_at, missing_since
+                    FROM tplus_bom_history
+                """
+                if history_ids:
+                    cur.execute(
+                        base_sql + " WHERE id = ANY(%s) ORDER BY bom_code ASC, bom_version ASC, revision DESC, id DESC",
+                        (list(history_ids),),
+                    )
+                else:
+                    cur.execute(base_sql + " ORDER BY bom_code ASC, bom_version ASC, revision DESC, id DESC")
+                rows = cur.fetchall()
+    except Exception:
+        return pd.DataFrame(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
+    return _history_rows_to_detail(rows)
+
+
+def load_detail_with_history(
+    input_path: Path | None,
+    *,
+    history_ids: list[int] | None = None,
+) -> pd.DataFrame:
+    """加载历史范围明细：若指定冻结 history_ids 则仅按只读历史 ID 还原，不重读最新导出；
+    否则合并 DB 历史与当前工作簿，按当前有效记录去重。"""
+    if history_ids:
+        return load_history_detail_from_db(history_ids=history_ids)
+
+    db_detail = load_history_detail_from_db()
+    if input_path is not None and input_path.is_file():
+        cur_raw = load_detail_from_workbook(input_path).copy()
+    else:
+        cur_raw = pd.DataFrame(columns=OUTPUT_COLUMNS)
+
+    if not cur_raw.empty:
+        cur_df = cur_raw.copy()
+        cur_df["修订ID"] = ""
+        cur_df["修订号"] = ""
+        cur_df["历史状态"] = cur_df["停用"].map(
+            lambda v: "disabled" if normalize_cell(v) not in {"", "0", "否", "False", "false"} else "current"
+        )
+        cur_df["是否历史"] = False
+        cur_df["发现时间"] = ""
+        cur_df["变更类型"] = ""
+        cur_df["归档时间"] = ""
+        cur_df["源端未见时间"] = ""
+        cur_df["同步批次"] = ""
+        cur_df = cur_df.reindex(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
+    else:
+        cur_df = pd.DataFrame(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
+
+    if db_detail.empty:
+        return cur_df
+    if cur_df.empty:
+        return db_detail
+
+    # 当前表与 DB 现行记录去重：已在 DB 中有对应现行/停用历史行 (is_history=False) 的 (父件编码, 版本号) 不重复从 Excel 展示
+    active_db = db_detail[~db_detail["是否历史"].astype(bool)]
+    active_pairs = set(
+        zip(
+            active_db["父件编码"].map(normalize_cell),
+            active_db["版本号_子件"].map(normalize_cell),
+        )
+    )
+    if active_pairs:
+        cur_pairs = [
+            (normalize_cell(p), normalize_cell(v)) in active_pairs
+            for p, v in zip(cur_df["父件编码"], cur_df["版本号_子件"])
+        ]
+        cur_df = cur_df[~pd.Series(cur_pairs, index=cur_df.index)].copy()
+
+    if cur_df.empty:
+        return db_detail
+    combined = pd.concat([db_detail, cur_df], ignore_index=True)
+    return combined.reindex(columns=list(OUTPUT_COLUMNS) + list(HISTORY_META_COLUMNS))
 
 
 def search_child_items(
-    input_path: Path,
+    input_path: Path | None,
     keyword: str,
     default_bom: str | None = "all",
     include_disabled: bool = True,
     limit: int = CHILD_SEARCH_LIMIT,
+    *,
+    include_history: bool = False,
 ) -> tuple[list[dict[str, object]], bool]:
     """按关键字在子件编码/名称里找候选子件，返回 (候选列表, 是否被截断)。
 
     只做候选罗列，不做反查——反查是用户勾选确认之后由 query_recipe_workbook 走 child_codes 完成的。
     """
-    detail = _apply_scope_filter(load_detail_from_workbook(input_path), default_bom, include_disabled)
+    base_detail = (
+        load_detail_with_history(input_path)
+        if include_history
+        else load_detail_from_workbook(input_path)
+    )
+    effective_default = "all" if normalize_cell(default_bom).lower() in {"history", "all_history", "with_history"} else default_bom
+    detail = _apply_scope_filter(base_detail, effective_default, include_disabled)
     terms = [normalize_cell(term).lower() for term in parse_codes_text(keyword)]
     terms = [term for term in terms if term]
     if detail.empty or not terms:
@@ -572,34 +839,61 @@ def _filter_by_child_codes(detail: pd.DataFrame, child_codes: list[str], child_m
 
 
 def query_recipe_workbook(
-    input_path: Path,
+    input_path: Path | None,
     query_text: str,
     default_bom: str | None = "all",
     include_disabled: bool = True,
     child_codes: list[str] | None = None,
     child_match: str = "any",
+    *,
+    include_history: bool = False,
+    history_ids: list[int] | None = None,
 ) -> RecipeQueryResult:
-    detail = _apply_scope_filter(load_detail_from_workbook(input_path), default_bom, include_disabled)
+    use_history = bool(include_history or history_ids or normalize_cell(default_bom).lower() in {"history", "all_history", "with_history"})
+    if history_ids:
+        raw_detail = load_detail_with_history(None, history_ids=history_ids)
+        # 冻结 history_ids 模式：直接锁定查出的历史修订集，不再按现行范围或新版本过滤淘汰
+        detail = raw_detail.copy()
+    elif use_history:
+        effective_default = "all" if normalize_cell(default_bom).lower() in {"history", "all_history", "with_history"} else default_bom
+        detail = _apply_scope_filter(load_detail_with_history(input_path), effective_default, include_disabled)
+    else:
+        detail = _apply_scope_filter(load_detail_from_workbook(input_path), default_bom, include_disabled)
 
     selected_children = [normalize_cell(code) for code in (child_codes or [])]
     selected_children = [code for code in selected_children if code]
-    if selected_children:
-        # 反查模式：query_text 只是候选关键字，用于审计和文件名，不参与匹配。
-        codes = selected_children
-        detail = _filter_by_child_codes(detail, selected_children, child_match).copy()
+    if not history_ids:
+        if selected_children:
+            # 反查模式：query_text 只是候选关键字，用于审计和文件名，不参与匹配。
+            codes = selected_children
+            detail = _filter_by_child_codes(detail, selected_children, child_match).copy()
+        else:
+            codes = parse_codes_text(query_text)
+            keywords = codes or [query_text]
+            detail = detail[_query_match_mask(detail, keywords)].copy()
     else:
-        codes = parse_codes_text(query_text)
-        keywords = codes or [query_text]
-        detail = detail[_query_match_mask(detail, keywords)].copy()
+        codes = selected_children or parse_codes_text(query_text)
+
+    if use_history and not detail.empty and "修订号" in detail.columns:
+        detail = detail.copy()
+        detail["_sort_active"] = detail["是否历史"].map(lambda v: 1 if bool(v) else 0)
+        detail["_sort_rev"] = pd.to_numeric(detail["修订号"], errors="coerce").fillna(0)
+        detail = detail.sort_values(
+            ["父件编码", "_sort_active", "版本号_子件", "_sort_rev"],
+            ascending=[True, True, True, False],
+            kind="stable",
+        ).drop(columns=["_sort_active", "_sort_rev"])
+
     summary = build_group_summary(detail)
     return RecipeQueryResult(
-        source_path=input_path,
+        source_path=input_path or Path("tplus_bom_history"),
         query_text=query_text,
         codes=codes,
         detail=detail,
         summary=summary,
         default_bom=default_bom or "all",
         include_disabled=include_disabled,
+        include_history=use_history,
     )
 
 
@@ -651,7 +945,15 @@ def calculate_recipe_costs(
     if result.detail.empty:
         return recipes
 
-    for (version, parent_code), group in result.detail.groupby(["版本号_子件", "父件编码"], sort=False, dropna=False):
+    has_history_col = "修订ID" in result.detail.columns
+    group_cols = ["版本号_子件", "父件编码", "修订ID"] if has_history_col else ["版本号_子件", "父件编码"]
+    seen_base_keys: set[str] = set()
+    for group_key, group in result.detail.groupby(group_cols, sort=False, dropna=False):
+        if has_history_col:
+            version, parent_code, raw_hist_id = group_key
+        else:
+            version, parent_code = group_key
+            raw_hist_id = ""
         lines: list[dict[str, object]] = []
         system_total = 0.0
         current_total = 0.0
@@ -721,21 +1023,56 @@ def calculate_recipe_costs(
         sales_record = sales_prices.get(normalize_cell(parent_code))
         sales_price = float(sales_record["price"]) if sales_record and sales_record.get("price") else None
         sales_price_date = (sales_record.get("date") or None) if sales_record else None
-        recipes.append(
-            {
-                "key": f"{normalize_cell(parent_code)}::{normalize_cell(version)}",
-                "parent_code": normalize_cell(parent_code),
-                "parent_name": normalize_cell(first.get("父件名称")),
-                "version": normalize_cell(version),
-                "disabled": normalize_cell(first.get("停用")),
-                "system_total": system_total,
-                "current_total": current_total,
-                "simulated_total": simulated_total,
-                "sales_price": sales_price,
-                "sales_price_date": sales_price_date,
-                "lines": lines,
-            }
-        )
+        p_code = normalize_cell(parent_code)
+        ver_str = normalize_cell(version)
+        hist_text = normalize_cell(raw_hist_id)
+        hist_id = int(hist_text) if hist_text.isdigit() else None
+        rev_text = normalize_cell(first.get("修订号")) if has_history_col else ""
+        rev_num = int(rev_text) if rev_text.isdigit() else None
+        hist_status = normalize_cell(first.get("历史状态")) if has_history_col else ""
+        is_hist = bool(first.get("是否历史")) if has_history_col else False
+        discovered_at = (normalize_cell(first.get("发现时间")) or None) if has_history_col else None
+        change_type = normalize_cell(first.get("变更类型")) if has_history_col else ""
+        archived_at = (normalize_cell(first.get("归档时间")) or None) if has_history_col else None
+        missing_since = (normalize_cell(first.get("源端未见时间")) or None) if has_history_col else None
+        run_text = normalize_cell(first.get("同步批次")) if has_history_col else ""
+        source_run_id = int(run_text) if run_text.isdigit() else None
+
+        base_recipe_key = f"{p_code}::{ver_str}"
+        if hist_id is not None and (is_hist or result.include_history or base_recipe_key in seen_base_keys):
+            recipe_key = f"{base_recipe_key}::h:{hist_id}"
+        else:
+            recipe_key = base_recipe_key
+            seen_base_keys.add(base_recipe_key)
+
+        recipe_obj: dict[str, object] = {
+            "key": recipe_key,
+            "parent_code": p_code,
+            "parent_name": normalize_cell(first.get("父件名称")),
+            "version": ver_str,
+            "disabled": normalize_cell(first.get("停用")),
+            "system_total": system_total,
+            "current_total": current_total,
+            "simulated_total": simulated_total,
+            "sales_price": sales_price,
+            "sales_price_date": sales_price_date,
+            "lines": lines,
+        }
+        if has_history_col:
+            recipe_obj.update(
+                {
+                    "history_id": hist_id,
+                    "revision": rev_num,
+                    "history_status": hist_status,
+                    "is_history": is_hist,
+                    "discovered_at": discovered_at,
+                    "change_type": change_type,
+                    "archived_at": archived_at,
+                    "missing_since": missing_since,
+                    "source_sync_run_id": source_run_id,
+                }
+            )
+        recipes.append(recipe_obj)
     return recipes
 
 
@@ -805,7 +1142,8 @@ def save_recipe_cost_workbook(output_path: Path, recipes: list[dict[str, object]
 
     used_titles: set[str] = set()
     for recipe in recipes:
-        title = _safe_sheet_title(f"{recipe.get('parent_name') or recipe.get('parent_code')} {recipe.get('version')}", used_titles)
+        rev_tag = f" R{recipe['revision']}" if recipe.get("revision") is not None and (recipe.get("is_history") or recipe.get("history_id")) else ""
+        title = _safe_sheet_title(f"{recipe.get('parent_name') or recipe.get('parent_code')} {recipe.get('version')}{rev_tag}", used_titles)
         ws = wb.create_sheet(title)
         for group_title, start_col, end_col, fill, font_color in COST_GROUPS:
             ws.merge_cells(start_row=1, start_column=start_col, end_row=1, end_column=end_col)
@@ -911,7 +1249,14 @@ def _apply_range_border(ws) -> None:
 
 
 def _recipe_label(row: pd.Series) -> str:
-    return f"{row['父件名称']} | 父件编码：{row['父件编码']} | 版本：{row['版本号_子件']}"
+    base = f"{row['父件名称']} | 父件编码：{row['父件编码']} | 版本：{row['版本号_子件']}"
+    rev = normalize_cell(row.get("修订号")) if "修订号" in row else ""
+    if rev:
+        status_code = normalize_cell(row.get("历史状态"))
+        status_zh = HISTORY_STATUS_LABELS.get(status_code, status_code or "未知")
+        disc = normalize_cell(row.get("发现时间")) or "未知"
+        base += f" | 修订 R{rev}（{status_zh} · 发现：{disc}）"
+    return base
 
 
 def _write_human_review_sheet(wb, detail: pd.DataFrame, codes: list[str]) -> None:
@@ -930,7 +1275,8 @@ def _write_human_review_sheet(wb, detail: pd.DataFrame, codes: list[str]) -> Non
         ws.cell(current_row, 1).value = "没有筛选到配方"
         ws.cell(current_row, 1).alignment = Alignment(horizontal="center")
     else:
-        for _, group in detail.groupby(["版本号_子件", "父件编码"], sort=False, dropna=False):
+        group_cols = ["版本号_子件", "父件编码", "修订ID"] if "修订ID" in detail.columns else ["版本号_子件", "父件编码"]
+        for _, group in detail.groupby(group_cols, sort=False, dropna=False):
             group = group.reset_index(drop=True)
             ws.merge_cells(start_row=current_row, start_column=1, end_row=current_row, end_column=9)
             ws.cell(current_row, 1).value = _recipe_label(group.iloc[0])
@@ -990,7 +1336,13 @@ def _write_matrix_sheet(wb, detail: pd.DataFrame) -> None:
         return
 
     data = detail.copy()
-    data["配方"] = data["父件名称"].astype(str) + "\n" + data["父件编码"].astype(str) + "\n" + data["版本号_子件"].astype(str)
+    if "修订号" in data.columns:
+        rev_suffix = data["修订号"].map(lambda v: f" [R{normalize_cell(v)}]" if normalize_cell(v) else "")
+        data["配方"] = (
+            data["父件名称"].astype(str) + "\n" + data["父件编码"].astype(str) + "\n" + data["版本号_子件"].astype(str) + rev_suffix
+        )
+    else:
+        data["配方"] = data["父件名称"].astype(str) + "\n" + data["父件编码"].astype(str) + "\n" + data["版本号_子件"].astype(str)
     recipes = list(dict.fromkeys(data["配方"].tolist()))
     headers = ["子件编码", "子件名称"]
     for recipe in recipes:

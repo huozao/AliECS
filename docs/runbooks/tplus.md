@@ -249,11 +249,25 @@ SELECT record_key, last_seen_at, missing_since FROM tplus_bom_records WHERE reco
 - 当前生产 psql：`ssh txecs 'sudo docker exec -i business-cn-postgres-1 psql -U app -d app'`；
   只读诊断无需写权限，执行迁移须按 deploy runbook 获授权。
 
+## BOM 多版本历史生命周期、完整性保护与回填/回退
+
+- **表结构与无损迁移**：`0065_tplus_bom_history.sql` 保持不改；新增原子幂等迁移 `0068_tplus_bom_history_lifecycle.sql` 保留所有既有历史行与主键 `id`，通过 `lifecycle_status`（`current` 现行 / `disabled` 停用 / `superseded` 已被替换 / `missing` 源端未见）、`discovered_at`（回填或无法核实历史显式保留 `NULL`，绝不将心跳/迁移时刻伪造成源端修改日期）、`missing_since`、`previous_history_id`、`superseded_by_id` 及快照/run 证据字段厘清生命周期；重排重复 `revision`（仅针对存在重复的分组）、收敛孤立 `is_active`、建立 `(bom_code, bom_version, revision)` 与 `WHERE is_active` 唯一约束。
+- **并发与状态流转不变量**：`services/tplus-sync-worker/src/tplus_datahub/jobs/sync_state.py` 写入前对 `(bom_code, bom_version)` 获取 `pg_advisory_xact_lock` 事务级串行锁，防止并发重复修订；同一版本内容与状态一致仅刷心跳幂等；A→B→A 保留三条只读历史（第 3 次新增 `rev=3`，不篡改旧行）；源端未见后重新出现记为 `REAPPEARED`（保留原 `missing` 只读行，区分于首次 `INITIAL`）；普通定时/增量运行绝不清理归档。
+- **完整全量与防部分覆盖保护**：
+  - `paginate_query(..., strict_pagination=True)` 与 `raise_if_api_error` 识别 HTTP 200 业务错误载荷及 `TotalCount` / `Pages` 未完成分页，防止半截结果触发剪枝；
+  - 只有经确认完整的全量模式（`scheduled_full` / `full_bom` 且 `complete_full=True`、非空）才允许调用 `_mark_missing_records` / `_mark_missing_records_with_history`；
+  - 增量模式（`mode="incremental"`）永不剪枝，且配置了 `DATABASE_URL` 时若 DB 事务/组装全量失败，拒绝将部分增量导出覆盖全量 `bom_*.xlsx`；全量返回异常空结果（库内仍有有效 BOM）时中止覆盖，保留上一批有效视图。
+- **同步证据关联与显式幂等回填**：快照创建与 `tplus_bom_history` 写库在同一事务内关联 `source_snapshot_id` / `last_seen_snapshot_id` / `missing_snapshot_id`，随后写入 `integration_sync_runs` 后由 `attach_sync_run_to_bom_evidence` 补全 `source_sync_run_id` / `last_seen_sync_run_id` / `missing_sync_run_id`。0065 前存量或留空 `business_hash` 可通过 `backfill_bom_history`（`PYTHONPATH=src:. python -m tplus_datahub.jobs.sync_state --backfill`）幂等补全，也可在同步首轮自动校准。
+- **回退**：`0068` 与 `0069` 仅做兼容性增量扩展并保留全部 `tplus_bom_records` 现有输出，升级前后现行 BOM 输出一致；如需业务侧关闭历史展示，撤销角色 `formula.history.read` 权限即可立即关闭，无需回退表结构或删除历史数据。
+
 <!-- 本文点名的符号，改名时本文必须同批更新；校验器会拦 -->
 <!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/chanjet/client.py:ChanjetClient -->
 <!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/chanjet/pagination.py:paginate_query -->
+<!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/chanjet/response_parser.py:raise_if_api_error -->
 <!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/jobs/job_sync_all.py:failed_modules -->
 <!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/jobs/sync_state.py:persist_inventory_records -->
+<!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/jobs/sync_state.py:backfill_bom_history -->
+<!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/jobs/sync_state.py:attach_sync_run_to_bom_evidence -->
 <!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/jobs/db_sync_requests.py:fetch_last_scheduled_full_at -->
 <!-- nav-check-python: services/tplus-sync-worker/src/tplus_datahub/jobs/worker_loop.py:next_scheduled_full_due -->
 <!-- nav-check-python: services/tplus-sync-worker/tests/test_worker_loop_anchor.py:test_overrunning_full_sync_does_not_busy_loop -->

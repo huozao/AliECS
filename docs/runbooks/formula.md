@@ -101,6 +101,15 @@ chrome --headless --disable-gpu --window-size=1600,1000 \
 - **匹配机制**：以当前使用的 BOM 文件名（或最后一次成功的 BOM 同步时刻）去反查 `integration_sync_runs` 表中的 `module='all'` 或 `module='bom'` 的批次记录。
 - **状态容错**：在全量同步中，若因边缘模块（如未配置的 `expense`、`income` 等单据）导致整轮 status 记为 `failed` 时，**只要本次 BOM 模块自身成功产出物料清单**，系统依然将该 run 作为配方的真实同步来源绑定，不再退化回历史的旧 run（如 9 月底的 `#661`），确保用户在页面上始终看到配方最近一次被 T+ 成功同步的真实状态与时间戳。
 
+## 历史版本查询、权限边界与冻结稳定性
+
+- **权限与入口**：迁移 `0069_formula_history_rbac.sql` 新增 `formula.history.read`（`admin` 默认授予，其他账号须显式授权）。`/formula/` 顶部 `#defaultBom` 静态只含旧 4 项（`1` / `disabled` / `enabled` / `all`，默认 `1`），登录后经 `GET /v1/recipes/capabilities` 实时核验有 `formula.history.read` 才动态追加「包含历史版本」（`history`）；无权限者不可见，被撤销权限后刷新或操作立即拒绝（403）。
+- **稳定修订 ID 贯穿全链路**：历史模式下按 `tplus_bom_history.id`（前端 `historyId`，后端 `修订ID`）区分版本，允许同一 `(父件编码, T+ 版本号)` 下存在多条修订并各自独立计算比例、对比列、成本试算与导出；当前记录与 `tplus_bom_history` 活跃行按 `(父件编码, 版本号)` 合并去重。标签保留 T+ 版本号，历史修订额外展示修订号（`R{n}`）、状态（现行/停用/已被替换/源端未见）与同步发现时间（未知时明确保留「未知」，不伪造成源端修改日期）。
+- **防查后同步替换与权限防绕过**：`POST /v1/recipes/query` 冻结并返回本次命中的 `history_ids`，随后 `/v1/recipes/cost`、`/v1/recipes/cost/export` 与延迟生成 `/v1/recipes/download/{file_id}` 按冻结 `history_ids` 从只读历史表还原，保证查询后即便后台跑完新一轮 T+ 同步也不替换页面已选中或待下载的历史数据。所有查询/反查/成本/对比导出/下载接口均对带 `uid` 的请求实时复核 DB RBAC 权限，并在 `{file_id}.meta.json` 绑定归属用户与 `include_history` / `history_ids`，防止篡改或省略客户端参数、`file_id` 越权或撤销权限后下载缓存文件。
+- **历史成本试算口径**：历史版本成本暂按当前最新采购价/销售价试算并在页面说明，保留 `formula.cost.calculate` 与现有价格/计量规则。
+- **回退方式**：单个角色可在管理后台撤销 `formula.history.read`。需要向所有用户关闭时，按部署流程将后端 `RECIPE_HISTORY_ENABLED` 设为 `false` 并应用配置。该开关也会阻断管理员的历史接口和已生成的历史下载链接。普通配方查询和已归档数据继续可用。
+- **跨仓提醒**：修改 `services/public-web/formula/compare-core.js` 后，后续向微信小程序同步需在 weapp 仓执行 `node scripts/sync-shared.mjs`。
+
 ## 热更新
 
 `public-web` 是 nginx 静态；热更新前从 [fleet](../fleet.md) 核对目标和容器，从 [deploy](deploy.md) 读取发布、重建与回灌要求。操作须在用户授权范围内；涉及共享脚本时同时发布依赖。

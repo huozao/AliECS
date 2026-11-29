@@ -126,6 +126,7 @@ services:
       CHANJET_EVENT_SPOOL_DIR: ${CHANJET_EVENT_SPOOL_DIR:-/tmp/aliecs-integration-events/chanjet}
       CHANJET_AUTO_EXCHANGE_OAUTH_CODE: ${CHANJET_AUTO_EXCHANGE_OAUTH_CODE:-false}
       TPLUS_BOM_WRITE_ENABLED: ${TPLUS_BOM_WRITE_ENABLED:-false}
+      RECIPE_HISTORY_ENABLED: ${RECIPE_HISTORY_ENABLED:-true}
       RECIPE_BOM_INPUT_DIR: ${RECIPE_BOM_INPUT_DIR:-/app/tplus-output/excel}
       RECIPE_BOM_INPUT_GLOB: ${RECIPE_BOM_INPUT_GLOB:-*物料清单合并*.xlsx;*bom*.xlsx;*物料清单*.xlsx}
       RECIPE_ACTIVE_BOM_DIR: ${RECIPE_ACTIVE_BOM_DIR:-/app/recipe-active-bom}

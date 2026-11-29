@@ -451,6 +451,25 @@ class FormulaFrontendTests(unittest.TestCase):
         self.assertIn("Math.abs(value) >= 0.000005", self.core)
         self.assertIn("const valued = rows.filter(hasRatio);", self.core)
 
+    def test_history_scope_option_is_capability_gated_and_freezes_history_ids(self) -> None:
+        # 静态下拉只保留原有 4 项，无权限时不渲染「包含历史版本」；有权限时动态追加且默认仍是 1
+        select_start = self.html.index('<select id="defaultBom">')
+        select_end = self.html.index("</select>", select_start)
+        select_html = self.html[select_start:select_end]
+        self.assertNotIn('value="history"', select_html)
+        self.assertIn("'/v1/recipes/capabilities'", self.html)
+        self.assertIn("opt.value='history';opt.textContent='包含历史版本';", self.html)
+        self.assertIn("if(defaultBom.value==='history')defaultBom.value='1';", self.html)
+        self.assertIn("activeHistoryIds", self.html)
+        self.assertIn("history_ids:reqScope.includeHistory?[...(state.activeHistoryIds||[])]:[]", self.html)
+        self.assertIn("historyCostNote", self.html)
+        self.assertIn("包含历史版本的成本按当前最新采购/销售价格试算", self.html)
+        self.assertIn("formatDiscoveredAt(", self.html)
+        self.assertIn("if(!value)return '未知';", self.html)
+        self.assertIn("已被替换", self.html)
+        self.assertIn("源端未见", self.html)
+        self.assertIn("row.historyId != null", self.core)
+
 
 if __name__ == "__main__":
     unittest.main()

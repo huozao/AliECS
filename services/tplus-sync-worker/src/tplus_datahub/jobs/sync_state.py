@@ -79,62 +79,97 @@ class FullBomSnapshotResult:
     full_rows: list[Any]
     full_snapshot_id: int | None = None
     diff_summary: dict[str, Any] | None = None
+    aborted_empty: bool = False
 
 
 def upsert_and_snapshot_full_bom(
-    fetched_rows: list[Any], *, mode: str, source_json: dict[str, Any] | None = None
+    fetched_rows: list[Any],
+    *,
+    mode: str,
+    source_json: dict[str, Any] | None = None,
+    complete_full: bool | None = None,
 ) -> FullBomSnapshotResult:
     """upsert 抓到的行 → 从 DB 拼全量 → 写全量快照 → 与上一份全量快照分类 diff →
-    有变化即写 reconciliation 明细。返回用于导出的全量行(无 DB 时回退 fetched_rows)。"""
+    有变化即写 reconciliation 明细。返回用于导出的全量行(无 DB 时非增量回退 fetched_rows)。"""
+    is_full_mode = mode in _FULL_SYNC_MODES
+    allow_prune = bool(is_full_mode if complete_full is None else (is_full_mode and complete_full))
+
     if psycopg is None:
+        if not is_full_mode:
+            return FullBomSnapshotResult(full_rows=fetched_rows)
         return FullBomSnapshotResult(full_rows=fetched_rows)
     database_url = os.getenv("DATABASE_URL", "").strip()
     if not database_url:
         return FullBomSnapshotResult(full_rows=fetched_rows)
-    try:
-        with closing(psycopg.connect(database_url, connect_timeout=3)) as conn:
-            normalized = [_normalize_row(r) for r in fetched_rows]
+
+    with closing(psycopg.connect(database_url, connect_timeout=3)) as conn:
+        if is_full_mode and not fetched_rows:
             with conn.cursor() as cur:
-                _upsert_tplus_bom_records(cur, normalized)
-                _mark_missing_records(cur, mode, normalized)
-            conn.commit()
+                cur.execute("SELECT COUNT(*) FROM tplus_bom_records WHERE missing_since IS NULL")
+                active_count = int(cur.fetchone()[0] or 0)
+            if active_count > 0:
+                raise RuntimeError(
+                    f"T+ 全量同步返回异常空结果（库内仍有 {active_count} 条有效 BOM），已中止更新并保留上一批有效视图"
+                )
             full_rows = assemble_current_full_bom(conn)
-            snapshot = snapshot_bom_rows(full_rows)
-            source = dict(source_json or {})
-            source.update({"mode": mode, "snapshot_hash": snapshot["snapshot_hash"],
-                           "records": snapshot["raw_records"], "items": snapshot["items"]})
-            previous = _latest_full_snapshot(conn)
-            with conn.cursor() as cur:
+            return FullBomSnapshotResult(full_rows=full_rows, aborted_empty=True)
+
+        normalized = [_normalize_row(r) for r in fetched_rows]
+        with conn.cursor() as cur:
+            changed_ids, seen_ids = _upsert_tplus_bom_records(cur, normalized)
+            missing_ids: list[int] = []
+            if allow_prune and normalized:
+                missing_ids = _mark_missing_records_with_history(cur, mode, normalized)
+
+        full_rows = assemble_current_full_bom(conn)
+        snapshot = snapshot_bom_rows(full_rows)
+        source = dict(source_json or {})
+        source.update(
+            {
+                "mode": mode,
+                "complete_full": allow_prune,
+                "snapshot_hash": snapshot["snapshot_hash"],
+                "records": snapshot["raw_records"],
+                "items": snapshot["items"],
+            }
+        )
+        previous = _latest_full_snapshot(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO integration_sync_snapshots(provider, module, mode, row_count, snapshot_hash, source_json)
+                VALUES ('chanjet', 'bom', %s, %s, %s, %s) RETURNING id
+                """,
+                (mode, snapshot["row_count"], snapshot["snapshot_hash"], Jsonb(source)),
+            )
+            snapshot["id"] = int(cur.fetchone()[0])
+            _attach_snapshot_evidence(
+                cur,
+                snapshot_id=snapshot["id"],
+                changed_history_ids=changed_ids,
+                seen_history_ids=seen_ids,
+                missing_history_ids=missing_ids,
+            )
+            diff = build_snapshot_diff(previous, snapshot)
+            # 只要内容有变化就落一条明细（needs_review 与否只体现在 status/severity），
+            # 否则页面上「本次变化」的详情只有被判需复核的那几次才看得到。
+            if diff is not None:
                 cur.execute(
                     """
-                    INSERT INTO integration_sync_snapshots(provider, module, mode, row_count, snapshot_hash, source_json)
-                    VALUES ('chanjet', 'bom', %s, %s, %s, %s) RETURNING id
+                    INSERT INTO integration_reconciliation_diffs(
+                        provider, module, status, severity, summary, diff_json,
+                        full_snapshot_id, incremental_snapshot_id)
+                    VALUES ('chanjet', 'bom', %s, %s, %s, %s, %s, NULL)
                     """,
-                    (mode, snapshot["row_count"], snapshot["snapshot_hash"], Jsonb(source)),
+                    (diff["status"], diff["severity"], diff["summary"], Jsonb(diff["diff_json"]), snapshot["id"]),
                 )
-                snapshot["id"] = int(cur.fetchone()[0])
-                diff = build_snapshot_diff(previous, snapshot)
-                # 只要内容有变化就落一条明细（needs_review 与否只体现在 status/severity），
-                # 否则页面上「本次变化」的详情只有被判需复核的那几次才看得到。
-                if diff is not None:
-                    cur.execute(
-                        """
-                        INSERT INTO integration_reconciliation_diffs(
-                            provider, module, status, severity, summary, diff_json,
-                            full_snapshot_id, incremental_snapshot_id)
-                        VALUES ('chanjet', 'bom', %s, %s, %s, %s, %s, NULL)
-                        """,
-                        (diff["status"], diff["severity"], diff["summary"], Jsonb(diff["diff_json"]), snapshot["id"]),
-                    )
-            diff_summary = diff["diff_json"]["classification"] if diff is not None else None
-            conn.commit()
-            return FullBomSnapshotResult(
-                full_rows=full_rows,
-                full_snapshot_id=snapshot["id"],
-                diff_summary=diff_summary,
-            )
-    except Exception:
-        return FullBomSnapshotResult(full_rows=fetched_rows)
+        diff_summary = diff["diff_json"]["classification"] if diff is not None else None
+        conn.commit()
+        return FullBomSnapshotResult(
+            full_rows=full_rows,
+            full_snapshot_id=snapshot["id"],
+            diff_summary=diff_summary,
+        )
 
 
 def record_tplus_sync_run_if_configured(
@@ -179,6 +214,12 @@ def record_tplus_sync_run_if_configured(
             conn.commit()
     except Exception:
         return None
+    full_snapshot_id = (detail_json or {}).get("full_snapshot_id")
+    if full_snapshot_id is not None:
+        try:
+            attach_sync_run_to_bom_evidence(run_id, int(full_snapshot_id))
+        except Exception:  # noqa: BLE001 - legacy run 已提交，证据关联 fail-open
+            print("[tplus] bom sync run evidence attach failed")
     if platform_run_id is not None:
         try:
             attach_legacy_ref(platform_run_id, run_id)
@@ -243,10 +284,174 @@ def _mark_missing_records(cur: Any, mode: str, normalized: list[dict[str, Any]])
     if mode not in _FULL_SYNC_MODES or not normalized:
         return
     cur.execute(
+        "WITH missing_rec AS ("
         "UPDATE tplus_bom_records SET missing_since = NOW() "
-        "WHERE missing_since IS NULL AND record_key <> ALL(%s)",
+        "WHERE missing_since IS NULL AND record_key <> ALL(%s) "
+        "RETURNING history_id, missing_since"
+        ") "
+        "UPDATE tplus_bom_history h "
+        "SET is_active = FALSE, "
+        "    lifecycle_status = 'missing', "
+        "    missing_since = COALESCE(h.missing_since, m.missing_since), "
+        "    archived_at = COALESCE(h.archived_at, m.missing_since) "
+        "FROM missing_rec m "
+        "WHERE h.id = m.history_id",
         ([record["record_key"] for record in normalized],),
     )
+
+
+def _mark_missing_records_with_history(cur: Any, mode: str, normalized: list[dict[str, Any]]) -> list[int]:
+    """在真实 DB 上执行全量剪枝，并同步清理未关联到现行记录的孤立 is_active 历史，返回被标 missing 的 history_id 列表。"""
+    if mode not in _FULL_SYNC_MODES or not normalized:
+        return []
+    keys = [record["record_key"] for record in normalized]
+    cur.execute(
+        """
+        WITH missing_rec AS (
+            UPDATE tplus_bom_records
+            SET missing_since = NOW()
+            WHERE missing_since IS NULL AND record_key <> ALL(%s)
+            RETURNING history_id, missing_since
+        ),
+        updated_linked AS (
+            UPDATE tplus_bom_history h
+            SET is_active = FALSE,
+                lifecycle_status = 'missing',
+                missing_since = COALESCE(h.missing_since, m.missing_since),
+                archived_at = COALESCE(h.archived_at, m.missing_since)
+            FROM missing_rec m
+            WHERE h.id = m.history_id
+            RETURNING h.id
+        ),
+        orphan_active AS (
+            UPDATE tplus_bom_history h
+            SET is_active = FALSE,
+                lifecycle_status = 'missing',
+                missing_since = COALESCE(h.missing_since, NOW()),
+                archived_at = COALESCE(h.archived_at, NOW())
+            WHERE h.is_active = TRUE
+              AND NOT EXISTS (
+                  SELECT 1 FROM tplus_bom_records r
+                  WHERE r.missing_since IS NULL AND r.history_id = h.id
+              )
+            RETURNING h.id
+        )
+        SELECT id FROM updated_linked
+        UNION
+        SELECT id FROM orphan_active
+        """,
+        (keys,),
+    )
+    return [int(row[0]) for row in cur.fetchall() if row and row[0] is not None]
+
+
+def _attach_snapshot_evidence(
+    cur: Any,
+    *,
+    snapshot_id: int,
+    changed_history_ids: list[int],
+    seen_history_ids: list[int],
+    missing_history_ids: list[int],
+) -> None:
+    if changed_history_ids:
+        cur.execute(
+            """
+            UPDATE tplus_bom_history
+            SET source_snapshot_id = COALESCE(source_snapshot_id, %s),
+                last_seen_snapshot_id = %s
+            WHERE id = ANY(%s)
+            """,
+            (snapshot_id, snapshot_id, changed_history_ids),
+        )
+    if seen_history_ids:
+        cur.execute(
+            """
+            UPDATE tplus_bom_history
+            SET last_seen_snapshot_id = %s
+            WHERE id = ANY(%s)
+            """,
+            (snapshot_id, seen_history_ids),
+        )
+    if missing_history_ids:
+        cur.execute(
+            """
+            UPDATE tplus_bom_history
+            SET missing_snapshot_id = COALESCE(missing_snapshot_id, %s)
+            WHERE id = ANY(%s)
+            """,
+            (snapshot_id, missing_history_ids),
+        )
+        cur.execute(
+            """
+            UPDATE tplus_bom_records
+            SET missing_snapshot_id = COALESCE(missing_snapshot_id, %s)
+            WHERE history_id = ANY(%s) AND missing_since IS NOT NULL
+            """,
+            (snapshot_id, missing_history_ids),
+        )
+
+
+def attach_sync_run_to_bom_evidence(
+    run_id: int,
+    snapshot_id: int | None,
+    *,
+    conn: Any | None = None,
+) -> None:
+    """将 integration_sync_runs.id 关联到本次同步产生/观察/标记未见的 BOM 历史与当前记录。"""
+    if not snapshot_id or psycopg is None:
+        return
+    if conn is None:
+        database_url = os.getenv("DATABASE_URL", "").strip()
+        if not database_url:
+            return
+        with closing(psycopg.connect(database_url, connect_timeout=3)) as owned_conn:
+            attach_sync_run_to_bom_evidence(run_id, snapshot_id, conn=owned_conn)
+            owned_conn.commit()
+        return
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE tplus_bom_history
+            SET source_sync_run_id = COALESCE(source_sync_run_id, %s)
+            WHERE source_snapshot_id = %s
+            """,
+            (run_id, snapshot_id),
+        )
+        cur.execute(
+            """
+            UPDATE tplus_bom_history
+            SET last_seen_sync_run_id = %s
+            WHERE last_seen_snapshot_id = %s
+            """,
+            (run_id, snapshot_id),
+        )
+        cur.execute(
+            """
+            UPDATE tplus_bom_history
+            SET missing_sync_run_id = COALESCE(missing_sync_run_id, %s)
+            WHERE missing_snapshot_id = %s
+            """,
+            (run_id, snapshot_id),
+        )
+        cur.execute(
+            """
+            UPDATE tplus_bom_records r
+            SET last_sync_run_id = %s
+            FROM tplus_bom_history h
+            WHERE r.history_id = h.id
+              AND h.last_seen_snapshot_id = %s
+            """,
+            (run_id, snapshot_id),
+        )
+        cur.execute(
+            """
+            UPDATE tplus_bom_records
+            SET missing_sync_run_id = COALESCE(missing_sync_run_id, %s)
+            WHERE missing_snapshot_id = %s
+            """,
+            (run_id, snapshot_id),
+        )
 
 
 def calculate_bom_business_hash(raw: Any) -> str:
@@ -400,142 +605,458 @@ def compute_bom_diff(old_raw: Any, new_raw: Any) -> tuple[list[dict[str, Any]], 
     return diff_items, change_type, notes
 
 
-def _upsert_tplus_bom_records(cur: Any, records: list[dict[str, Any]]) -> None:
-    for record in records:
+def _bool_flag(raw: Mapping[str, Any], *keys: str) -> bool:
+    for key in keys:
+        if key in raw:
+            val = raw.get(key)
+            if isinstance(val, bool):
+                return val
+            return str(val or "").strip().lower() in {"1", "true", "是", "yes"}
+    return False
+
+
+def _bom_lifecycle_status(raw: Mapping[str, Any]) -> str:
+    return "disabled" if _bool_flag(raw, "Disabled", "disabled") else "current"
+
+
+def _bom_status_changed(old_raw: Any, new_raw: Any) -> tuple[bool, str]:
+    old_map = old_raw if isinstance(old_raw, Mapping) else {}
+    new_map = new_raw if isinstance(new_raw, Mapping) else {}
+    old_disabled = _bool_flag(old_map, "Disabled", "disabled")
+    new_disabled = _bool_flag(new_map, "Disabled", "disabled")
+    old_default = _bool_flag(old_map, "IsDefaultBom", "is_default_bom")
+    new_default = _bool_flag(new_map, "IsDefaultBom", "is_default_bom")
+    parts: list[str] = []
+    if old_disabled != new_disabled:
+        parts.append(f"停用状态：{'停用' if old_disabled else '启用'} → {'停用' if new_disabled else '启用'}")
+    if old_default != new_default:
+        parts.append(f"默认BOM：{'是' if old_default else '否'} → {'是' if new_default else '否'}")
+    return bool(parts), "；".join(parts)
+
+
+def _bom_key_parts(raw: Mapping[str, Any]) -> tuple[str, str, str, int | None]:
+    code = str(raw.get("Code") or raw.get("code") or "").strip()
+    name = str(raw.get("Name") or raw.get("name") or "").strip()
+    version = str(raw.get("Version") or raw.get("version") or "").strip()
+    tplus_id = raw.get("ID") if raw.get("ID") is not None else raw.get("id")
+    parsed_id: int | None = None
+    if tplus_id is not None:
+        try:
+            parsed_id = int(tplus_id)
+        except Exception:
+            parsed_id = None
+    return code, name, version, parsed_id
+
+
+def _upsert_tplus_bom_records(cur: Any, records: list[dict[str, Any]]) -> tuple[list[int], list[int]]:
+    """按 (Code, Version) 事务级串行锁维护不可变历史修订与当前生效视图，返回 (changed_ids, seen_ids)。"""
+    changed_ids: list[int] = []
+    seen_ids: list[int] = []
+
+    def _sort_key(record: dict[str, Any]) -> tuple[str, str, str]:
+        raw = record["raw"] if isinstance(record["raw"], Mapping) else {}
+        code, _name, version, _id = _bom_key_parts(raw)
+        return (code, version, record["record_key"])
+
+    for record in sorted(records, key=_sort_key):
         raw = record["raw"] if isinstance(record["raw"], Mapping) else {}
         rec_key = record["record_key"]
         rec_hash = record["record_hash"]
-        code = str(raw.get("Code") or raw.get("code") or "").strip()
-        name = str(raw.get("Name") or raw.get("name") or "").strip()
-        version = str(raw.get("Version") or raw.get("version") or "").strip()
-        tplus_id = raw.get("ID") or raw.get("id")
-        if tplus_id is not None:
-            try:
-                tplus_id = int(tplus_id)
-            except Exception:
-                tplus_id = None
-
+        code, name, version, tplus_id = _bom_key_parts(raw)
         new_b_hash = calculate_bom_business_hash(raw)
+        target_status = _bom_lifecycle_status(raw)
 
-        # 检查是否已存在当前记录（优先按 record_key，次选按业务主键 Code + Version）
+        # 事务级咨询锁保证同 (bom_code, bom_version) 的并发同步严格串行，防止重复 revision 或多条 is_active
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"tplus_bom:{code}\x1f{version}",))
+
         cur.execute(
             """
-            SELECT record_key, business_hash, current_revision, history_id, raw_json
+            SELECT id, revision, business_hash, raw_json, is_active, lifecycle_status, missing_since
+            FROM tplus_bom_history
+            WHERE bom_code = %s AND bom_version = %s
+            ORDER BY is_active DESC, revision DESC, id DESC
+            LIMIT 1
+            """,
+            (code, version),
+        )
+        latest_hist = cur.fetchone()
+
+        cur.execute(
+            """
+            SELECT COALESCE(MAX(revision), 0)
+            FROM tplus_bom_history
+            WHERE bom_code = %s AND bom_version = %s
+            """,
+            (code, version),
+        )
+        max_rev = int(cur.fetchone()[0] or 0)
+
+        cur.execute(
+            """
+            SELECT record_key, business_hash, current_revision, history_id, raw_json, missing_since
             FROM tplus_bom_records
             WHERE (record_key = %s)
-               OR (raw_json->>'Code' = %s AND raw_json->>'Version' = %s AND missing_since IS NULL)
-            ORDER BY (record_key = %s) DESC, last_seen_at DESC NULLS LAST
+               OR (
+                   COALESCE(NULLIF(BTRIM(raw_json->>'Code'), ''), NULLIF(BTRIM(raw_json->>'code'), ''), '') = %s
+                   AND COALESCE(NULLIF(BTRIM(raw_json->>'Version'), ''), NULLIF(BTRIM(raw_json->>'version'), ''), '') = %s
+               )
+            ORDER BY (record_key = %s) DESC, (missing_since IS NULL) DESC, last_seen_at DESC NULLS LAST
             LIMIT 1
             """,
             (rec_key, code, version, rec_key),
         )
-        existing = cur.fetchone()
+        existing_rec = cur.fetchone()
 
-        if existing is None:
-            # 分支 1：全新记录首次入库
+        if latest_hist is None and existing_rec is None:
+            # 分支 1：从未出现过的全新版本，首次建档 rev=1
             cur.execute(
                 """
                 INSERT INTO tplus_bom_history (
                     bom_code, bom_name, bom_version, tplus_bom_id,
                     revision, business_hash, raw_json, change_type,
-                    diff_summary, notes, is_active, created_at
+                    diff_summary, notes, is_active, lifecycle_status,
+                    created_at, discovered_at, last_seen_at, record_key
                 ) VALUES (
                     %s, %s, %s, %s,
                     1, %s, %s, 'INITIAL',
-                    '[]'::jsonb, '首次同步入库', true, NOW()
+                    '[]'::jsonb, '首次同步入库', TRUE, %s,
+                    NOW(), NOW(), NOW(), %s
                 ) RETURNING id
                 """,
-                (code, name, version, tplus_id, new_b_hash, Jsonb(raw)),
+                (code, name, version, tplus_id, new_b_hash, Jsonb(raw), target_status, rec_key),
             )
             hist_id = int(cur.fetchone()[0])
+            changed_ids.append(hist_id)
+            _upsert_bom_record_row(
+                cur,
+                rec_key=rec_key,
+                rec_hash=rec_hash,
+                raw=raw,
+                b_hash=new_b_hash,
+                revision=1,
+                hist_id=hist_id,
+                code=code,
+                version=version,
+            )
+            continue
 
+        # 准备旧基准（兼容仅存于 0065 前旧表且 history_id 为空的情况）
+        if latest_hist is not None:
+            old_hist_id = int(latest_hist[0])
+            old_b_hash = str(latest_hist[2] or "")
+            old_raw = latest_hist[3] if isinstance(latest_hist[3], Mapping) else {}
+            hist_is_active = bool(latest_hist[4])
+            hist_status = str(latest_hist[5] or "")
+            hist_missing_since = latest_hist[6]
+        else:
+            old_hist_id = None
+            old_b_hash = str(existing_rec[1] or "")
+            old_raw = existing_rec[4] if isinstance(existing_rec[4], Mapping) else {}
+            hist_is_active = existing_rec[5] is None
+            hist_status = "missing" if existing_rec[5] is not None else _bom_lifecycle_status(old_raw)
+            hist_missing_since = existing_rec[5]
+
+        rec_is_missing = existing_rec is not None and existing_rec[5] is not None and not hist_is_active
+        effective_old_hash = old_b_hash if old_b_hash else calculate_bom_business_hash(old_raw)
+        content_changed = effective_old_hash != new_b_hash
+        status_changed, status_note = _bom_status_changed(old_raw, raw)
+
+        # 检查是否属于「曾经源端未见，如今重新出现」
+        was_missing = (hist_status == "missing") or (hist_missing_since is not None and not hist_is_active) or rec_is_missing
+
+        if hist_is_active and not was_missing and not content_changed and not status_changed and old_hist_id is not None:
+            # 分支 2：完全无实质变动，幂等心跳刷新（若回填旧行曾留空 business_hash 则顺手补全）
             cur.execute(
                 """
-                INSERT INTO tplus_bom_records (
-                    record_key, record_hash, raw_json, last_seen_at, missing_since,
-                    business_hash, current_revision, history_id
-                ) VALUES (
-                    %s, %s, %s, NOW(), NULL,
-                    %s, 1, %s
-                )
+                UPDATE tplus_bom_history
+                SET last_seen_at = NOW(),
+                    business_hash = CASE WHEN COALESCE(business_hash, '') = '' THEN %s ELSE business_hash END,
+                    record_key = %s
+                WHERE id = %s
                 """,
-                (rec_key, rec_hash, Jsonb(raw), new_b_hash, hist_id),
+                (new_b_hash, rec_key, old_hist_id),
             )
+            seen_ids.append(old_hist_id)
+            _upsert_bom_record_row(
+                cur,
+                rec_key=rec_key,
+                rec_hash=rec_hash,
+                raw=raw,
+                b_hash=new_b_hash,
+                revision=int(latest_hist[1] or 1),
+                hist_id=old_hist_id,
+                code=code,
+                version=version,
+            )
+            continue
 
+        # 分支 3：发生实质变更、状态变更、或缺失后重新出现 → 只读保留旧历史，追加新修订
+        diff_items, diff_change_type, diff_notes = compute_bom_diff(old_raw, raw)
+        if was_missing:
+            change_type = "REAPPEARED"
+            if content_changed and diff_items:
+                notes = f"源端未见后以变更内容重新出现（{diff_notes}）"
+            elif status_changed and status_note:
+                notes = f"源端未见后重新出现（{status_note}）"
+            else:
+                notes = "源端未见后以原内容重新出现"
+        elif content_changed and diff_items:
+            change_type = diff_change_type
+            notes = f"{diff_notes}（{status_note}）" if status_changed and status_note else diff_notes
+        elif status_changed:
+            change_type = "STATUS_CHANGED"
+            notes = f"状态变更：{status_note}"
         else:
-            existing_key = existing[0]
-            old_b_hash = existing[1]
-            old_rev = existing[2] or 1
-            old_hist_id = existing[3]
-            old_raw = existing[4]
-
-            if old_b_hash == new_b_hash:
-                # 分支 2：业务指纹完全一致，无实质变动，仅刷新心跳与全量 hash (如 key 变了则平滑更新 key)
+            # 例如 0065 前 old_b_hash 失配但实际内容无差异且状态未变：不产生无意义修订
+            if old_hist_id is not None and hist_is_active:
                 cur.execute(
                     """
-                    UPDATE tplus_bom_records
+                    UPDATE tplus_bom_history
                     SET last_seen_at = NOW(),
-                        missing_since = NULL,
-                        record_key = %s,
-                        record_hash = %s,
-                        raw_json = %s
-                    WHERE record_key = %s
+                        business_hash = %s,
+                        record_key = %s
+                    WHERE id = %s
                     """,
-                    (rec_key, rec_hash, Jsonb(raw), existing_key),
+                    (new_b_hash, rec_key, old_hist_id),
                 )
-            else:
-                # 分支 3：业务指纹不一致，发生实质变动，归档旧版本并生成新版本
-                diff_items, change_type, notes = compute_bom_diff(old_raw, raw)
-                next_rev = old_rev + 1
+                seen_ids.append(old_hist_id)
+                _upsert_bom_record_row(
+                    cur,
+                    rec_key=rec_key,
+                    rec_hash=rec_hash,
+                    raw=raw,
+                    b_hash=new_b_hash,
+                    revision=int(latest_hist[1] or 1),
+                    hist_id=old_hist_id,
+                    code=code,
+                    version=version,
+                )
+                continue
+            change_type = diff_change_type
+            notes = diff_notes
 
-                # 归档老版本
-                if old_hist_id:
-                    cur.execute(
-                        """
-                        UPDATE tplus_bom_history
-                        SET is_active = false, archived_at = NOW()
-                        WHERE id = %s
-                        """,
-                        (old_hist_id,),
-                    )
+        next_rev = max_rev + 1
 
-                # 插入新版本
+        # 如果前驱并非「源端未见」（它是现行/停用版本被新修订取代），将旧历史标记为已被替换
+        if old_hist_id is not None and not was_missing:
+            cur.execute(
+                """
+                UPDATE tplus_bom_history
+                SET is_active = FALSE,
+                    lifecycle_status = 'superseded',
+                    archived_at = COALESCE(archived_at, NOW())
+                WHERE id = %s
+                """,
+                (old_hist_id,),
+            )
+
+        # 插入不可变新修订；若因为某些孤立历史导致仍有同 code+version 的 is_active=TRUE，先统一收敛
+        cur.execute(
+            """
+            UPDATE tplus_bom_history
+            SET is_active = FALSE,
+                lifecycle_status = CASE WHEN lifecycle_status = 'missing' THEN 'missing' ELSE 'superseded' END,
+                archived_at = COALESCE(archived_at, NOW())
+            WHERE bom_code = %s AND bom_version = %s AND is_active = TRUE
+            """,
+            (code, version),
+        )
+
+        cur.execute(
+            """
+            INSERT INTO tplus_bom_history (
+                bom_code, bom_name, bom_version, tplus_bom_id,
+                revision, business_hash, raw_json, change_type,
+                diff_summary, notes, is_active, lifecycle_status,
+                previous_history_id, created_at, discovered_at, last_seen_at, record_key
+            ) VALUES (
+                %s, %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s, TRUE, %s,
+                %s, NOW(), NOW(), NOW(), %s
+            ) RETURNING id
+            """,
+            (
+                code,
+                name,
+                version,
+                tplus_id,
+                next_rev,
+                new_b_hash,
+                Jsonb(raw),
+                change_type,
+                Jsonb(diff_items),
+                notes,
+                target_status,
+                old_hist_id,
+                rec_key,
+            ),
+        )
+        new_hist_id = int(cur.fetchone()[0])
+        changed_ids.append(new_hist_id)
+
+        if old_hist_id is not None and not was_missing:
+            cur.execute(
+                "UPDATE tplus_bom_history SET superseded_by_id = %s WHERE id = %s AND superseded_by_id IS NULL",
+                (new_hist_id, old_hist_id),
+            )
+
+        _upsert_bom_record_row(
+            cur,
+            rec_key=rec_key,
+            rec_hash=rec_hash,
+            raw=raw,
+            b_hash=new_b_hash,
+            revision=next_rev,
+            hist_id=new_hist_id,
+            code=code,
+            version=version,
+        )
+
+    return changed_ids, seen_ids
+
+
+def _upsert_bom_record_row(
+    cur: Any,
+    *,
+    rec_key: str,
+    rec_hash: str,
+    raw: Mapping[str, Any],
+    b_hash: str,
+    revision: int,
+    hist_id: int,
+    code: str,
+    version: str,
+) -> None:
+    """原子更新或插入 tplus_bom_records，确保同 (Code, Version) 只有当前 record_key 保持 missing_since IS NULL。"""
+    cur.execute(
+        """
+        UPDATE tplus_bom_records
+        SET missing_since = COALESCE(missing_since, NOW())
+        WHERE missing_since IS NULL
+          AND record_key <> %s
+          AND COALESCE(NULLIF(BTRIM(raw_json->>'Code'), ''), NULLIF(BTRIM(raw_json->>'code'), ''), '') = %s
+          AND COALESCE(NULLIF(BTRIM(raw_json->>'Version'), ''), NULLIF(BTRIM(raw_json->>'version'), ''), '') = %s
+        """,
+        (rec_key, code, version),
+    )
+    cur.execute(
+        """
+        INSERT INTO tplus_bom_records (
+            record_key, record_hash, raw_json, last_seen_at, missing_since,
+            business_hash, current_revision, history_id, missing_snapshot_id, missing_sync_run_id
+        ) VALUES (
+            %s, %s, %s, NOW(), NULL,
+            %s, %s, %s, NULL, NULL
+        )
+        ON CONFLICT (record_key) DO UPDATE
+        SET record_hash = EXCLUDED.record_hash,
+            raw_json = EXCLUDED.raw_json,
+            last_seen_at = NOW(),
+            missing_since = NULL,
+            business_hash = EXCLUDED.business_hash,
+            current_revision = EXCLUDED.current_revision,
+            history_id = EXCLUDED.history_id,
+            missing_snapshot_id = NULL,
+            missing_sync_run_id = NULL
+        """,
+        (rec_key, rec_hash, Jsonb(raw), b_hash, revision, hist_id),
+    )
+
+
+def backfill_bom_history(conn: Any | None = None) -> dict[str, int]:
+    """显式幂等回填：补全尚未建历史或缺失 business_hash 的存量记录，保留既有历史行与主键 ID。"""
+    if conn is None:
+        if psycopg is None:
+            return {"inserted": 0, "hashed": 0, "linked": 0}
+        database_url = os.getenv("DATABASE_URL", "").strip()
+        if not database_url:
+            return {"inserted": 0, "hashed": 0, "linked": 0}
+        with closing(psycopg.connect(database_url, connect_timeout=3)) as owned_conn:
+            stats = backfill_bom_history(owned_conn)
+            owned_conn.commit()
+            return stats
+
+    inserted = 0
+    hashed = 0
+    linked = 0
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT r.record_key, r.business_hash, r.raw_json, r.last_sync_run_id, r.last_seen_at, r.missing_since, r.history_id
+            FROM tplus_bom_records r
+            LEFT JOIN tplus_bom_history h ON h.id = r.history_id
+            WHERE r.history_id IS NULL OR h.id IS NULL
+            ORDER BY (r.missing_since IS NULL) DESC, r.last_seen_at DESC NULLS LAST, r.record_key ASC
+            """
+        )
+        for rec_key, rec_b_hash, raw, last_run_id, last_seen_at, missing_since, _ in cur.fetchall():
+            raw_map = raw if isinstance(raw, Mapping) else {}
+            code, name, version, tplus_id = _bom_key_parts(raw_map)
+            b_hash = str(rec_b_hash or "").strip() or calculate_bom_business_hash(raw_map)
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"tplus_bom:{code}\x1f{version}",))
+            cur.execute(
+                """
+                SELECT id, revision FROM tplus_bom_history
+                WHERE bom_code = %s AND bom_version = %s
+                ORDER BY is_active DESC, revision DESC, id DESC
+                LIMIT 1
+                """,
+                (code, version),
+            )
+            existing = cur.fetchone()
+            if existing is None:
+                is_active = missing_since is None
+                status = "missing" if missing_since is not None else _bom_lifecycle_status(raw_map)
                 cur.execute(
                     """
                     INSERT INTO tplus_bom_history (
                         bom_code, bom_name, bom_version, tplus_bom_id,
                         revision, business_hash, raw_json, change_type,
-                        diff_summary, notes, is_active, created_at
+                        diff_summary, notes, is_active, lifecycle_status,
+                        created_at, archived_at, discovered_at, last_seen_at,
+                        missing_since, last_seen_sync_run_id, record_key
                     ) VALUES (
                         %s, %s, %s, %s,
-                        %s, %s, %s, %s,
-                        %s, %s, true, NOW()
-                    ) RETURNING id
+                        1, %s, %s, 'INITIAL',
+                        '[]'::jsonb, '系统升级无损回填基线', %s, %s,
+                        COALESCE(%s, NOW()), %s, NULL, %s,
+                        %s, %s, %s
+                    ) RETURNING id, revision
                     """,
                     (
                         code, name, version, tplus_id,
-                        next_rev, new_b_hash, Jsonb(raw), change_type,
-                        Jsonb(diff_items), notes,
+                        b_hash, Jsonb(raw_map), is_active, status,
+                        last_seen_at, missing_since, last_seen_at,
+                        missing_since, last_run_id, rec_key,
                     ),
                 )
-                new_hist_id = int(cur.fetchone()[0])
+                hist_id, hist_rev = cur.fetchone()
+                inserted += 1
+            else:
+                hist_id, hist_rev = int(existing[0]), int(existing[1])
+            cur.execute(
+                """
+                UPDATE tplus_bom_records
+                SET history_id = %s, current_revision = %s,
+                    business_hash = CASE WHEN COALESCE(business_hash, '') = '' THEN %s ELSE business_hash END
+                WHERE record_key = %s
+                """,
+                (hist_id, hist_rev, b_hash, rec_key),
+            )
+            linked += 1
 
-                # 更新当前生效表指向新版本
-                cur.execute(
-                    """
-                    UPDATE tplus_bom_records
-                    SET record_key = %s,
-                        record_hash = %s,
-                        raw_json = %s,
-                        last_seen_at = NOW(),
-                        missing_since = NULL,
-                        business_hash = %s,
-                        current_revision = %s,
-                        history_id = %s
-                    WHERE record_key = %s
-                    """,
-                    (rec_key, rec_hash, Jsonb(raw), new_b_hash, next_rev, new_hist_id, existing_key),
-                )
+        cur.execute("SELECT id, raw_json FROM tplus_bom_history WHERE COALESCE(business_hash, '') = ''")
+        for hist_id, raw in cur.fetchall():
+            b_hash = calculate_bom_business_hash(raw)
+            cur.execute("UPDATE tplus_bom_history SET business_hash = %s WHERE id = %s", (b_hash, hist_id))
+            cur.execute(
+                "UPDATE tplus_bom_records SET business_hash = %s WHERE history_id = %s AND COALESCE(business_hash, '') = ''",
+                (b_hash, hist_id),
+            )
+            hashed += 1
+
+    return {"inserted": inserted, "hashed": hashed, "linked": linked}
 
 
 def _normalize_row(row: Any) -> dict[str, Any]:
@@ -824,3 +1345,13 @@ def persist_inventory_records(fetched_rows: list[Any], *, mode: str) -> None:
             conn.commit()
     except Exception as exc:  # noqa: BLE001 - 落库失败不拖垮全量同步
         print(f"[tplus] 存货主数据落库失败（跳过，导出照常）：{exc}")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="T+ BOM history state utilities")
+    parser.add_argument("--backfill", action="store_true", help="Idempotently backfill missing tplus_bom_history rows/hashes")
+    args = parser.parse_args()
+    if args.backfill:
+        print(json.dumps(backfill_bom_history(), ensure_ascii=False))

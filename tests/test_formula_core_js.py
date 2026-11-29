@@ -172,6 +172,34 @@ check('sort_by_family_groups_replaceable_items', () => {
   assert.ok(order.indexOf('BAG1') === 0 || order.indexOf('BAG1') === 3);
 });
 
+check('history_revisions_use_stable_history_id_and_keep_active_default_as_base', () => {
+  const rawRows = [
+    { '父件编码': 'SYN-1', '父件名称': '合成料', '版本号_子件': 'V1', '子件编码': 'C1', '子件名称': '主料', '规格型号_子件': 'S', '计量单位_子件': 'kg', '需用数量': 9, '比例': 0.9, '默认BOM': '1', '停用': '0', '修订ID': '101', '修订号': '1', '历史状态': 'superseded', '是否历史': true, '发现时间': '' },
+    { '父件编码': 'SYN-1', '父件名称': '合成料', '版本号_子件': 'V1', '子件编码': 'C1', '子件名称': '主料', '规格型号_子件': 'S', '计量单位_子件': 'kg', '需用数量': 8, '比例': 0.8, '默认BOM': '1', '停用': '0', '修订ID': '102', '修订号': '2', '历史状态': 'current', '是否历史': false, '发现时间': '2026-11-29T08:00:00Z' },
+  ];
+  const rows = rawRows.map(CompareCore.detailToCompareRow);
+  assert.notStrictEqual(CompareCore.rowKey(rows[0]), CompareCore.rowKey(rows[1]));
+  const sel = CompareCore.buildVersions(rows);
+  assert.strictEqual(sel.versions.length, 2);
+  // 默认基准应优先落在现行修订上，而非已经被替换的历史修订
+  assert.strictEqual(sel.baseKey, CompareCore.rowKey(rows[1]));
+  const payload = CompareCore.buildComparePayload({
+    query: 'SYN-1',
+    activeFilter: 'all',
+    view: CompareCore.VIEW_DEFAULTS,
+    queryRows: rows,
+    sel,
+    majority: CompareCore.majorityPatterns(rows),
+    fileId: 'f'.repeat(32),
+    defaultBom: 'all',
+    includeHistory: true,
+  });
+  assert.strictEqual(payload.include_history, true);
+  assert.strictEqual(payload.file_id, 'f'.repeat(32));
+  assert.deepStrictEqual(payload.versions.map((v) => v.history_id), [101, 102]);
+  assert.deepStrictEqual(payload.versions.map((v) => v.revision), [1, 2]);
+});
+
 console.log(JSON.stringify(out));
 """
 
@@ -189,7 +217,7 @@ class FormulaCoreJsTests(unittest.TestCase):
         )
         self.assertEqual(0, result.returncode, msg=result.stderr[-2000:])
         passed = json.loads(result.stdout.strip().splitlines()[-1])
-        self.assertEqual(17, len(passed), msg=f"实际通过：{passed}")
+        self.assertEqual(18, len(passed), msg=f"实际通过：{passed}")
 
 
 if __name__ == "__main__":

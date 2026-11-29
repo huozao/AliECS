@@ -575,5 +575,116 @@ class ChildReverseLookupTests(unittest.TestCase):
         self.assertEqual(0, result.recipe_count)
 
 
+class HistoryMergeAndRevisionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._old_sys_path = list(sys.path)
+        for name in list(sys.modules):
+            if name == "app" or name.startswith("app."):
+                del sys.modules[name]
+        backend_root = str(BACKEND_ROOT)
+        sys.path[:] = [item for item in sys.path if item != backend_root]
+        sys.path.insert(0, backend_root)
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_path = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+        for name in list(sys.modules):
+            if name == "app" or name.startswith("app."):
+                del sys.modules[name]
+        sys.path[:] = self._old_sys_path
+
+    def _write_current_workbook(self) -> Path:
+        source = self.tmp_path / "bom_current.xlsx"
+        material_rows = [
+            {
+                "父件编码": "SYN-4197",
+                "父件名称": "合成标准料",
+                "规格型号": "PC",
+                "版本号": "V1",
+                "计量单位": "kg",
+                "生产数量": 100,
+                "默认BOM": 1,
+                "停用": 0,
+            }
+        ]
+        child_rows = [
+            {"版本号": "V1", "父件编码": "SYN-4197", "子件编码": "C001", "子件名称": "树脂", "规格型号": "A", "计量单位": "kg", "需用数量": 80},
+            {"版本号": "V1", "父件编码": "SYN-4197", "子件编码": "C002", "子件名称": "色粉", "规格型号": "B", "计量单位": "kg", "需用数量": 20},
+        ]
+        with pd.ExcelWriter(source, engine="openpyxl") as writer:
+            pd.DataFrame(material_rows).to_excel(writer, sheet_name="物料清单", index=False)
+            pd.DataFrame(child_rows).to_excel(writer, sheet_name="子件明细", index=False)
+        return source
+
+    def test_history_rows_deduplicate_current_and_isolate_ratios_per_revision(self) -> None:
+        from unittest.mock import patch
+        from app.recipes import bom_query as bq
+
+        db_rows = [
+            (
+                101, "SYN-4197", "合成标准料", "V1", 1,
+                {
+                    "Code": "SYN-4197", "Name": "合成标准料", "Version": "V1",
+                    "IsDefaultBom": "True", "Disabled": "False",
+                    "BOMChilds": [
+                        {"Code": "C001", "Name": "树脂", "RequiredQuantity": 90, "Unit": {"Name": "kg"}},
+                        {"Code": "C003", "Name": "旧助剂", "RequiredQuantity": 10, "Unit": {"Name": "kg"}},
+                    ],
+                },
+                "INITIAL", False, "superseded", None, None, "2026-11-20T00:00:00Z", None,
+            ),
+            (
+                102, "SYN-4197", "合成标准料", "V1", 2,
+                {
+                    "Code": "SYN-4197", "Name": "合成标准料", "Version": "V1",
+                    "IsDefaultBom": "True", "Disabled": "False",
+                    "BOMChilds": [
+                        {"Code": "C001", "Name": "树脂", "RequiredQuantity": 80, "Unit": {"Name": "kg"}},
+                        {"Code": "C002", "Name": "色粉", "RequiredQuantity": 20, "Unit": {"Name": "kg"}},
+                    ],
+                },
+                "CHILD_COMPOSITION_CHANGED", True, "current", 55, "2026-11-20T00:00:00Z", None, None,
+            ),
+            (
+                103, "SYN-OLD", "源端已删除配方", "V0", 1,
+                {
+                    "Code": "SYN-OLD", "Name": "源端已删除配方", "Version": "V0",
+                    "IsDefaultBom": "False", "Disabled": "False",
+                    "BOMChilds": [
+                        {"Code": "C003", "Name": "旧助剂", "RequiredQuantity": 5, "Unit": {"Name": "kg"}},
+                        {"Code": "C004", "Name": "填料", "RequiredQuantity": 5, "Unit": {"Name": "kg"}},
+                    ],
+                },
+                "INITIAL", False, "missing", 40, "2026-11-01T00:00:00Z", "2026-11-25T00:00:00Z", "2026-11-25T00:00:00Z",
+            ),
+        ]
+        db_df = bq._history_rows_to_detail(db_rows)
+        cur_path = self._write_current_workbook()
+        with patch.object(bq, "load_history_detail_from_db", return_value=db_df):
+            # 1) 父件查：当前活跃 102 与 Excel 去重，返回 101 + 102（共 2 条修订，不出现 3 条）
+            res_parent = bq.query_recipe_workbook(cur_path, query_text="SYN-4197", default_bom="history", include_history=True)
+            self.assertEqual(2, res_parent.recipe_count)
+            self.assertEqual([102, 101], res_parent.history_ids)
+            rev1 = res_parent.detail[res_parent.detail["修订ID"] == "101"].set_index("子件编码")
+            rev2 = res_parent.detail[res_parent.detail["修订ID"] == "102"].set_index("子件编码")
+            self.assertAlmostEqual(0.9, float(rev1.loc["C001", "比例"]))
+            self.assertAlmostEqual(0.8, float(rev2.loc["C001", "比例"]))
+            self.assertEqual("", rev1.loc["C001", "发现时间"])  # 未知保留空字符串
+
+            # 2) 按子件搜索 C003：命中有 C003 的 101 与 103 两个版本
+            items, _ = bq.search_child_items(cur_path, keyword="C003", default_bom="history", include_history=True)
+            self.assertEqual(1, len(items))
+            self.assertEqual(2, items[0]["recipe_count"])
+
+            # 3) 按子件精确反查 C003：返回 101 与 103 的整本配方（含各自未命中的 C001、C004）
+            res_child = bq.query_recipe_workbook(cur_path, query_text="旧助剂", child_codes=["C003"], default_bom="history", include_history=True)
+            self.assertEqual(2, res_child.recipe_count)
+            self.assertEqual({"101", "103"}, set(res_child.detail["修订ID"]))
+            self.assertIn("C001", set(res_child.detail[res_child.detail["修订ID"] == "101"]["子件编码"]))
+            self.assertIn("C004", set(res_child.detail[res_child.detail["修订ID"] == "103"]["子件编码"]))
+
+
+
 if __name__ == "__main__":
     unittest.main()

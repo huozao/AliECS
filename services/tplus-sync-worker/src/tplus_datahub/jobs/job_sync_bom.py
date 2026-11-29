@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import os
 
 from config.settings import ConfigError, load_settings
 from tplus_datahub.core.exceptions import ChanjetAPIError, TPlusDataHubError
@@ -42,7 +43,16 @@ def run(target: dict | None = None, mode: str = "full_bom") -> SyncBomResult:
             rows = sync_bom(settings=settings, timestamp=timestamp, query_params=query_params, include_disabled=True)
         else:
             rows = sync_bom(settings=settings, timestamp=timestamp)
-        snap = upsert_and_snapshot_full_bom(rows, mode=mode, source_json={"target": target or {}})
+        snap = upsert_and_snapshot_full_bom(
+            rows,
+            mode=mode,
+            source_json={"target": target or {}},
+            complete_full=(mode != "incremental" and not query_params),
+        )
+        if snap.aborted_empty:
+            raise TPlusDataHubError("BOM 全量同步返回空结果，已保留上一批有效视图")
+        if mode == "incremental" and os.getenv("DATABASE_URL", "").strip() and snap.full_snapshot_id is None:
+            raise TPlusDataHubError("增量 BOM 同步未生成全量快照，拒绝将部分增量发布为全量")
         excel_path = export_bom(snap.full_rows, settings=settings, timestamp=timestamp)
         logger.info("Excel 已导出(全量 %s 行)：%s", len(snap.full_rows), excel_path)
         return SyncBomResult(exit_code=0, export_files=[excel_path.name],
