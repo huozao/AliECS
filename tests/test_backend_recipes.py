@@ -8,6 +8,7 @@ import time
 import unittest
 import urllib.parse
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 from fastapi.testclient import TestClient
@@ -509,6 +510,114 @@ class BackendRecipeRouteTests(unittest.TestCase):
         )
 
         self.assertEqual(403, response.status_code)
+
+    def test_capabilities_reports_history_permission_accurately(self) -> None:
+        plain_resp = self.client.get(
+            "/v1/recipes/capabilities",
+            headers={"Authorization": f"Bearer {self._token(permissions=['formula.read'])}"},
+        )
+        self.assertEqual(200, plain_resp.status_code)
+        self.assertFalse(plain_resp.json()["can_read_history"])
+        self.assertTrue(plain_resp.json()["can_read"])
+
+        hist_resp = self.client.get(
+            "/v1/recipes/capabilities",
+            headers={"Authorization": f"Bearer {self._token(permissions=['formula.read', 'formula.history.read'])}"},
+        )
+        self.assertEqual(200, hist_resp.status_code)
+        self.assertTrue(hist_resp.json()["can_read_history"])
+
+        admin_resp = self.client.get(
+            "/v1/recipes/capabilities",
+            headers={"Authorization": f"Bearer {self._token(roles=['admin'])}"},
+        )
+        self.assertEqual(200, admin_resp.status_code)
+        self.assertTrue(admin_resp.json()["can_read_history"])
+
+    def test_history_switch_hides_and_denies_history_for_admin(self) -> None:
+        headers = {"Authorization": f"Bearer {self._token(roles=['admin'])}"}
+        with patch.dict(os.environ, {"RECIPE_HISTORY_ENABLED": "false"}):
+            capabilities = self.client.get("/v1/recipes/capabilities", headers=headers)
+            self.assertEqual(200, capabilities.status_code)
+            self.assertFalse(capabilities.json()["can_read_history"])
+            history = self.client.post("/v1/recipes/query", headers=headers,
+                                       json={"query": "3027", "include_history": True})
+            self.assertEqual(403, history.status_code)
+            current = self.client.post("/v1/recipes/query", headers=headers, json={"query": "3027"})
+            self.assertEqual(200, current.status_code)
+
+    def test_history_routes_block_unauthorized_and_tampered_requests(self) -> None:
+        no_hist_token = self._token(permissions=["formula.read", "formula.cost.calculate"])
+        hist_only_token = self._token(permissions=["formula.history.read"])
+        hist_no_cost_token = self._token(permissions=["formula.read", "formula.history.read"])
+
+        # 无 formula.history.read 时：无论传 include_history、default_bom=history 还是漏填范围却传 history_ids 都 403
+        for endpoint, body in [
+            ("/v1/recipes/query", {"query": "3027", "include_history": True}),
+            ("/v1/recipes/query", {"query": "3027", "default_bom": "history"}),
+            ("/v1/recipes/query", {"query": "3027", "default_bom": "1", "include_history": False, "history_ids": [101]}),
+            ("/v1/recipes/children/search", {"keyword": "树脂", "include_history": True}),
+            ("/v1/recipes/children/search", {"keyword": "树脂", "default_bom": "history"}),
+            ("/v1/recipes/cost", {"query": "3027", "include_history": True}),
+            ("/v1/recipes/cost", {"query": "3027", "default_bom": "1", "history_ids": [101]}),
+            ("/v1/recipes/cost/export", {"query": "3027", "include_history": True}),
+            ("/v1/recipes/cost/export", {"query": "3027", "default_bom": "1", "history_ids": [101]}),
+        ]:
+            resp = self.client.post(endpoint, headers={"Authorization": f"Bearer {no_hist_token}"}, json=body)
+            self.assertEqual(403, resp.status_code, msg=f"{endpoint} {body}")
+
+        # 对比导出夹带历史标记或 history_id 时无权限 403
+        bad_compare = self._compare_export_payload()
+        bad_compare["versions"][0]["history_id"] = 101
+        self.assertEqual(
+            403,
+            self.client.post(
+                "/v1/recipes/compare/export",
+                headers={"Authorization": f"Bearer {no_hist_token}"},
+                json=bad_compare,
+            ).status_code,
+        )
+
+        # 只有 formula.history.read 但没有 formula.read 时仍 403
+        self.assertEqual(
+            403,
+            self.client.post(
+                "/v1/recipes/query",
+                headers={"Authorization": f"Bearer {hist_only_token}"},
+                json={"query": "3027", "include_history": True},
+            ).status_code,
+        )
+
+        # 有 formula.read + formula.history.read 但无 formula.cost.calculate 时，/cost 和 /cost/export 仍 403
+        self.assertEqual(
+            403,
+            self.client.post(
+                "/v1/recipes/cost",
+                headers={"Authorization": f"Bearer {hist_no_cost_token}"},
+                json={"query": "3027", "include_history": True},
+            ).status_code,
+        )
+
+    def test_history_download_context_binds_user(self) -> None:
+        token_a = self._encode_token({
+            "sub": "user-a", "roles": [], "permissions": ["formula.read", "formula.history.read"],
+            "exp": int(time.time()) + 3600,
+        })
+        token_b = self._encode_token({
+            "sub": "user-b", "roles": [], "permissions": ["formula.read", "formula.history.read"],
+            "exp": int(time.time()) + 3600,
+        })
+        resp = self.client.post(
+            "/v1/recipes/query",
+            headers={"Authorization": f"Bearer {token_a}"},
+            json={"query": "3027", "default_bom": "history", "include_history": True},
+        )
+        self.assertEqual(200, resp.status_code)
+        download_url = resp.json()["download_url"]
+        # 其他用户（哪怕有历史权限）拿着 file_id 下载也被绑定校验拦截
+        self.assertEqual(403, self.client.get(download_url, headers={"Authorization": f"Bearer {token_b}"}).status_code)
+        self.assertEqual(200, self.client.get(download_url, headers={"Authorization": f"Bearer {token_a}"}).status_code)
+
 
 
 if __name__ == "__main__":

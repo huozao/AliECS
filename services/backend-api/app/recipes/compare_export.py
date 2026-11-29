@@ -143,10 +143,29 @@ def save_compare_workbook(output_path: Path, payload: dict) -> None:
     for idx, version in enumerate(versions):
         col = n_info + 1 + idx
         tag = "\n★ 基准" if version.get("is_base") else ""
-        cell = ws.cell(row=header_row, column=col, value=f"{version.get('code', '')}\n{version.get('version', '') or '-'}{tag}")
+        hist_line = ""
+        rev = version.get("revision")
+        status_code = str(version.get("history_status") or "").strip()
+        if rev is not None or version.get("is_history") or status_code in {"superseded", "missing"}:
+            status_map = {"current": "现行", "disabled": "停用", "superseded": "已被替换", "missing": "源端未见"}
+            status_text = status_map.get(status_code, status_code or ("历史" if version.get("is_history") else ""))
+            rev_text = f"R{rev}" if rev is not None else ""
+            disc_raw = str(version.get("discovered_at") or "").strip()
+            disc_text = f"发现:{disc_raw[:10]}" if disc_raw else "发现:未知"
+            parts_meta = [p for p in (rev_text, status_text, disc_text) if p]
+            if parts_meta:
+                hist_line = "\n" + " · ".join(parts_meta)
+        cell = ws.cell(
+            row=header_row,
+            column=col,
+            value=f"{version.get('code', '')}\n{version.get('version', '') or '-'}{hist_line}{tag}",
+        )
         cell.fill, cell.font, cell.alignment, cell.border = HEADER_FILL, HEADER_FONT, CENTER_WRAP, THIN_BORDER
-        ws.column_dimensions[get_column_letter(col)].width = 15
-    ws.row_dimensions[header_row].height = 42
+        ws.column_dimensions[get_column_letter(col)].width = 18 if hist_line else 15
+    ws.row_dimensions[header_row].height = 52 if any(
+        v.get("revision") is not None or v.get("is_history") or v.get("history_status") in {"superseded", "missing"}
+        for v in versions
+    ) else 42
 
     small = lambda color="FF777777", bold=False: InlineFont(sz=9, color=color, b=bold)
 

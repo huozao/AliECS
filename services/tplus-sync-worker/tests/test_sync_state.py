@@ -326,3 +326,133 @@ class InventoryRecordTests(unittest.TestCase):
         self.assertIn("高精度", notes)
         self.assertEqual("0.004", diff_items[0]["diff"])
 
+
+class PaginationAndEmptyGuardTests(unittest.TestCase):
+    def test_strict_pagination_rejects_business_error_payload_on_http_200(self):
+        import tempfile
+        from pathlib import Path
+        from config.settings import Settings
+        from tplus_datahub.chanjet.pagination import paginate_query
+        from tplus_datahub.core.exceptions import ChanjetAPIError
+
+        class ErrorClient:
+            def post(self, _endpoint, _payload):
+                return {"code": "10107", "messages": "T+ Server is not found."}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Settings(
+                base_url="https://openapi.example.com",
+                app_key="k",
+                app_secret="s",
+                open_token="t",
+                default_page_size=50,
+                timeout_connect=5,
+                timeout_read=30,
+                output_dir=str(Path(tmp) / "output"),
+                data_dir=str(Path(tmp) / "data"),
+            )
+            with self.assertRaises(ChanjetAPIError):
+                paginate_query(
+                    client=ErrorClient(),
+                    endpoint="/tplus/api/v2/bom/QueryPage",
+                    module_name="bom",
+                    settings=settings,
+                    strict_pagination=True,
+                )
+
+    def test_strict_pagination_rejects_incomplete_total_count(self):
+        import tempfile
+        from pathlib import Path
+        from config.settings import Settings
+        from tplus_datahub.chanjet.pagination import paginate_query
+        from tplus_datahub.core.exceptions import ChanjetAPIError
+
+        class TruncatedClient:
+            def post(self, _endpoint, payload):
+                if payload["param"]["PageIndex"] == 1:
+                    return {"Result": {"TotalCount": 3, "Rows": [{"Code": "P1"}, {"Code": "P2"}]}}
+                return {"Result": {"TotalCount": 3, "Rows": []}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Settings(
+                base_url="https://openapi.example.com",
+                app_key="k",
+                app_secret="s",
+                open_token="t",
+                default_page_size=2,
+                timeout_connect=5,
+                timeout_read=30,
+                output_dir=str(Path(tmp) / "output"),
+                data_dir=str(Path(tmp) / "data"),
+            )
+            with self.assertRaises(ChanjetAPIError):
+                paginate_query(
+                    client=TruncatedClient(),
+                    endpoint="/tplus/api/v2/bom/QueryPage",
+                    module_name="bom",
+                    settings=settings,
+                    page_size=2,
+                    strict_pagination=True,
+                )
+
+    def test_empty_full_sync_with_existing_active_db_rows_aborts_and_preserves_view(self):
+        import os
+        from unittest.mock import patch
+        import tplus_datahub.jobs.sync_state as sync_state
+
+        class FakeCur:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+            def execute(self, _sql, _params=None):
+                pass
+            def fetchone(self):
+                return (5,)
+
+        class FakeConn:
+            def cursor(self):
+                return FakeCur()
+            def close(self):
+                pass
+
+        fake_psycopg = type("Psycopg", (), {"connect": staticmethod(lambda *_a, **_kw: FakeConn())})
+        with (
+            patch.dict(os.environ, {"DATABASE_URL": "postgresql://example"}),
+            patch.object(sync_state, "psycopg", fake_psycopg),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "异常空结果"):
+                sync_state.upsert_and_snapshot_full_bom([], mode="scheduled_full", complete_full=True)
+
+    def test_incremental_sync_with_db_configured_refuses_export_without_snapshot(self):
+        import os
+        from unittest.mock import patch
+        import tplus_datahub.jobs.job_sync_bom as job_sync_bom
+        from tplus_datahub.jobs.sync_state import FullBomSnapshotResult
+
+        with (
+            patch.dict(os.environ, {"DATABASE_URL": "postgresql://example"}),
+            patch.object(job_sync_bom, "load_settings", return_value="settings"),
+            patch.object(job_sync_bom, "sync_bom", return_value=[{"Code": "P1"}]),
+            patch.object(
+                job_sync_bom,
+                "upsert_and_snapshot_full_bom",
+                return_value=FullBomSnapshotResult(full_rows=[{"Code": "P1"}], full_snapshot_id=None),
+            ),
+            patch.object(job_sync_bom, "export_bom") as export_mock,
+        ):
+            code = job_sync_bom.main(target={"code": "P1"}, mode="incremental")
+
+        self.assertEqual(4, code)
+        export_mock.assert_not_called()
+
+    def test_status_changed_detects_disabled_and_default_transitions(self):
+        from tplus_datahub.jobs.sync_state import _bom_status_changed
+        changed, note = _bom_status_changed(
+            {"Code": "P1", "Disabled": "False", "IsDefaultBom": "True"},
+            {"Code": "P1", "Disabled": "True", "IsDefaultBom": "False"},
+        )
+        self.assertTrue(changed)
+        self.assertIn("停用状态", note)
+        self.assertIn("默认BOM", note)
+

@@ -43,6 +43,7 @@ def sync_bom(
                     base_payload=payload,
                     timestamp=f"{run_timestamp}_{suffix}",
                     page_size=runtime_settings.bom_page_size,
+                    strict_pagination=True,
                 )
             )
         rows = _dedupe_bom_rows(rows_all)
@@ -58,6 +59,7 @@ def sync_bom(
             base_payload=query_params,
             timestamp=timestamp,
             page_size=runtime_settings.bom_page_size,
+            strict_pagination=True,
         )
         logger.info("BOM sync finished: rows=%s", len(rows))
         return rows
@@ -74,6 +76,7 @@ def sync_bom(
                 base_payload={"Disabled": disabled_value},
                 timestamp=f"{run_timestamp}_{suffix}",
                 page_size=runtime_settings.bom_page_size,
+                strict_pagination=True,
             )
         )
 

@@ -231,7 +231,14 @@ def run(*, trigger: str = "manual", platform: Any | None = None) -> SyncAllResul
         nonlocal snap
         bom_rows = sync_bom(settings=settings, timestamp=timestamp)
         module_items["bom"] = len(bom_rows)
-        snap = upsert_and_snapshot_full_bom(bom_rows, mode="scheduled_full", source_json={"job": "job_sync_all"})
+        snap = upsert_and_snapshot_full_bom(
+            bom_rows,
+            mode="scheduled_full",
+            source_json={"job": "job_sync_all"},
+            complete_full=True,
+        )
+        if snap.aborted_empty:
+            raise TPlusDataHubError("BOM 全量同步返回空结果，已保留上一批有效视图")
         bom_path = export_bom(snap.full_rows, settings=settings, timestamp=timestamp)
         record_export(bom_path); logger.info("BOM Excel exported: %s", bom_path)
 

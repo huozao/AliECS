@@ -26,7 +26,9 @@
     return (n < 0 && fixed.indexOf('-') === 0 ? '-' : '') + (frac ? `${grouped}.${frac}` : grouped);
   };
   const shortVersion = (value) => { const text = String(value || ''); return text.length > 18 ? text.replace('2026-', '26-') : text; };
-  const rowKey = (row) => `${row.parentCode}|||${row.version}`;
+  const rowKey = (row) => (row && row.historyId != null && row.historyId !== '')
+    ? `${row.parentCode}|||${row.version}|||h:${row.historyId}`
+    : `${row.parentCode}|||${row.version}`;
   const mode = (items) => {
     const counts = new Map();
     items.filter((item) => item !== '' && item != null).forEach((item) => counts.set(String(item), (counts.get(String(item)) || 0) + 1));
@@ -46,6 +48,15 @@
   }
 
   function detailToCompareRow(row) {
+    const rawHistoryId = row['修订ID'] != null && row['修订ID'] !== '' ? row['修订ID'] : row.history_id;
+    const rawRevision = row['修订号'] != null && row['修订号'] !== '' ? row['修订号'] : row.revision;
+    const historyStatus = String(row['历史状态'] || row.history_status || '');
+    const isHistory = Boolean(
+      row['是否历史'] === true || row['是否历史'] === 'true' || row['是否历史'] === 1 || row.is_history
+      || historyStatus === 'superseded' || historyStatus === 'missing'
+    );
+    const parsedHistoryId = (rawHistoryId != null && rawHistoryId !== '' && Number.isFinite(Number(rawHistoryId))) ? Number(rawHistoryId) : null;
+    const parsedRevision = (rawRevision != null && rawRevision !== '' && Number.isFinite(Number(rawRevision))) ? Number(rawRevision) : null;
     return {
       parentCode: String(row['父件编码'] || ''),
       parentName: String(row['父件名称'] || ''),
@@ -58,6 +69,14 @@
       ratio: numberFromCell(row['比例']),
       defaultBOM: String(row['默认BOM'] || ''),
       disabled: String(row['停用'] || ''),
+      historyId: parsedHistoryId,
+      revision: parsedRevision,
+      historyStatus: historyStatus,
+      isHistory: isHistory,
+      discoveredAt: String(row['发现时间'] || row.discovered_at || ''),
+      changeType: String(row['变更类型'] || row.change_type || ''),
+      archivedAt: String(row['归档时间'] || row.archived_at || ''),
+      missingSince: String(row['源端未见时间'] || row.missing_since || ''),
     };
   }
 
@@ -87,7 +106,26 @@
     const map = new Map();
     rows.forEach((row) => {
       const key = rowKey(row);
-      if (!map.has(key)) map.set(key, { key, parentCode: row.parentCode, parentName: row.parentName, version: row.version, defaultBOM: '', disabled: '1', rows: [], maxRatio: 0 });
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          parentCode: row.parentCode,
+          parentName: row.parentName,
+          version: row.version,
+          defaultBOM: '',
+          disabled: '1',
+          historyId: row.historyId != null ? row.historyId : null,
+          revision: row.revision != null ? row.revision : null,
+          historyStatus: row.historyStatus || '',
+          isHistory: Boolean(row.isHistory),
+          discoveredAt: row.discoveredAt || '',
+          changeType: row.changeType || '',
+          archivedAt: row.archivedAt || '',
+          missingSince: row.missingSince || '',
+          rows: [],
+          maxRatio: 0,
+        });
+      }
       const version = map.get(key);
       version.rows.push(row);
       version.maxRatio = Math.max(version.maxRatio, row.ratio || 0);
@@ -96,8 +134,15 @@
     });
     const versions = [...map.values()];
     const selectedKeys = new Set(versions.map((version) => version.key));
-    const defaultVersion = versions.find((version) => version.defaultBOM === '1') || versions[0] || null;
-    const enabledVersion = versions.find((version) => !rowDisabled(version)) || versions[versions.length - 1] || defaultVersion;
+    const defaultVersion = versions.find((version) => !version.isHistory && version.defaultBOM === '1')
+      || versions.find((version) => version.defaultBOM === '1')
+      || versions.find((version) => !version.isHistory)
+      || versions[0]
+      || null;
+    const enabledVersion = versions.find((version) => !version.isHistory && !rowDisabled(version))
+      || versions.find((version) => !rowDisabled(version))
+      || versions[versions.length - 1]
+      || defaultVersion;
     const baseKey = defaultVersion ? defaultVersion.key : '';
     const targetCandidates = versions.filter((version) => version.key !== baseKey);
     const targetKeys = new Set((targetCandidates.length ? targetCandidates : [enabledVersion || defaultVersion]).filter(Boolean).map((version) => version.key));
@@ -132,7 +177,13 @@
   function isTargetVersion(sel, version) {
     return targetVersions(sel).some((target) => target.key === version.key);
   }
-  const targetLabel = (version) => `${version.parentCode}｜${version.version || '-'}`;
+  const targetLabel = (version) => {
+    const base = `${version.parentCode}｜${version.version || '-'}`;
+    if (version && (version.isHistory || version.historyId != null) && version.revision != null) {
+      return `${base} (R${version.revision})`;
+    }
+    return base;
+  };
   function versionMaxRatio(sel, key) {
     const found = sel.versions.find((version) => version.key === key);
     return (found && found.maxRatio) || 1;
@@ -288,8 +339,22 @@
     return {
       query,
       filter_label: FILTER_LABELS[activeFilter] || activeFilter,
+      file_id: args.fileId || null,
+      default_bom: args.defaultBom || 'all',
+      include_history: Boolean(args.includeHistory),
       view,
-      versions: ordered.map((version) => ({ label: targetLabel(version), code: version.parentCode, version: version.version || '', is_base: version.key === base.key, is_target: targets.some((target) => target.key === version.key) })),
+      versions: ordered.map((version) => ({
+        label: targetLabel(version),
+        code: version.parentCode,
+        version: version.version || '',
+        is_base: version.key === base.key,
+        is_target: targets.some((target) => target.key === version.key),
+        history_id: version.historyId != null ? version.historyId : null,
+        revision: version.revision != null ? version.revision : null,
+        is_history: Boolean(version.isHistory),
+        history_status: version.historyStatus || '',
+        discovered_at: version.discoveredAt || null,
+      })),
       rows: rows.map((row) => ({
         status: row.st,
         item_code: row.itemCode,

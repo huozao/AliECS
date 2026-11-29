@@ -18,9 +18,11 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 from config.settings import Settings, load_settings
 from tplus_datahub.chanjet.pagination import paginate_query
+from tplus_datahub.core.exceptions import ChanjetAPIError
 from tplus_datahub.modules.bom.sync_bom import sync_bom
 
 
@@ -73,6 +75,19 @@ class BomPageSizeTests(unittest.TestCase):
             self.assertTrue(client.payloads)
             for param in client.payloads:
                 self.assertEqual(50, param["PageSize"])
+
+    def test_bom_rejects_repeated_page_and_changing_totals(self):
+        first = {"CurrentPage": 1, "TotalPage": 2, "TotalCount": 2, "Data": [{"ID": 1, "Code": "P1"}]}
+        for second, message in (
+            (first, r"T\+ 返回第 1 页"),
+            ({**first, "CurrentPage": 2}, "重复 BOM"),
+            ({**first, "CurrentPage": 2, "TotalCount": 3}, "总行数从 2 变为 3"),
+        ):
+            with self.subTest(second=second), tempfile.TemporaryDirectory() as tmp:
+                client = Mock()
+                client.post.side_effect = [first, second]
+                with self.assertRaisesRegex(ChanjetAPIError, message):
+                    sync_bom(settings=_settings(tmp, bom_page_size=1), client=client)
 
     def test_paginate_query_without_override_keeps_the_global_default(self):
         """其他模块（inventory 等）行为必须一个字节都不变。"""
