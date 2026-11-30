@@ -18,7 +18,34 @@
     .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.btn,button{border:0;border-radius:999px;padding:10px 14px;background:#e8dfcf;color:var(--text);cursor:pointer;font-weight:700;text-decoration:none}.btn.primary{background:linear-gradient(180deg,#826641,var(--primary-dark));color:#fff}.btn.subtle{background:#f7f3eb;border:1px solid var(--line);color:#6e6355}.btn:disabled{opacity:.58;cursor:not-allowed}
     .panel{background:rgba(255,253,248,.94);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--shadow);margin-bottom:16px}.form{display:grid;grid-template-columns:200px minmax(200px,1fr) 150px auto;gap:10px;align-items:end}.form label{display:grid;gap:6px;font-size:13px;color:var(--muted)}input,select,textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--text);font:inherit}input[type="checkbox"],input[type="radio"]{width:16px;height:16px;min-width:16px;padding:0;margin:0;border-radius:4px;flex:0 0 auto;accent-color:var(--primary);cursor:pointer}.notice,.error,.success{border-radius:14px;padding:12px 14px;margin-bottom:14px}.notice{background:#f2eadc;color:var(--muted)}.error{display:none;background:#f5d7d3;color:var(--bad)}.success{display:none;background:#dfeee3;color:var(--good)}.hidden{display:none!important}.muted{color:var(--muted)}.small{font-size:12px}
     .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff}.data-table{width:100%;border-collapse:collapse;font-size:13px;min-width:1240px}.data-table th,.data-table td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:middle}.data-table th{background:#f2eadc;position:sticky;top:0}
-    .compare-panel{border:1px solid var(--line);background:rgba(255,253,249,.84);border-radius:16px;padding:14px;margin-top:14px}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.section-title{font-size:18px;font-weight:850}.hint{color:var(--muted);font-size:13px;font-weight:500}.version-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.version-card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px 13px 0;overflow:hidden;display:flex;flex-direction:column}.version-card.selected{border-color:#7aa46d;box-shadow:0 0 0 2px rgba(80,137,65,.08)}.version-card.base{border-color:#8a6a3b;box-shadow:0 0 0 2px rgba(138,106,59,.14)}.version-card.disabled-by-user{opacity:.55}.v-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}.v-title{min-width:0;flex:1}.v-name{font-weight:900;font-size:16px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v-code{margin-top:5px;font-weight:700;font-size:13px;color:#5a5246;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.v-version{margin-top:3px;color:#6f675b;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid transparent}.tag.default{color:#a16207;background:#fff6d6;border-color:#ead38a}.tag.target{color:#2f7d3d;background:#eff9ee;border-color:#b7dcb3}.tag.rule{color:#68523a;background:#f4eadb;border-color:#e4d1b9}.tag.hist-superseded{color:#7b5c34;background:#f6eee2;border-color:#decbb0}.tag.hist-missing{color:#9a4437;background:#fbe9e6;border-color:#eec1b8}.tag.hist-rev{color:#50467a;background:#f0ecfb;border-color:#d8cff5}.v-meta{display:grid;grid-template-columns:70px 1fr;gap:7px 10px;padding:8px 0 10px;border-top:1px solid rgba(234,223,206,.62)}.m-key{color:var(--muted)}.m-val{text-align:right;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#858585}.status-dot.on{background:#2f7d3d}.set-row{display:flex;margin:auto -13px 0;border-top:1px solid var(--line)}.base-set{flex:1;min-width:0;height:40px;background:#fffaf3;display:flex;align-items:center;justify-content:center;padding:0 8px;gap:6px;color:#46392a;font-weight:700;font-size:13px;white-space:nowrap;cursor:pointer}.base-set.active{background:#f6f0e6;color:#63451f}.target-set{border-left:1px dashed var(--line)}.target-set.active{background:#eef7ee;color:#2f5d2f}
+    .compare-panel{border:1px solid var(--line);background:rgba(255,253,249,.84);border-radius:16px;padding:14px;margin-top:14px}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.section-title{font-size:18px;font-weight:850}.hint{color:var(--muted);font-size:13px;font-weight:500}.tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid transparent}.tag.default{color:#a16207;background:#fff6d6;border-color:#ead38a}.tag.target{color:#2f7d3d;background:#eff9ee;border-color:#b7dcb3}.tag.rule{color:#68523a;background:#f4eadb;border-color:#e4d1b9}.tag.manual{color:#b93815;background:#fff1eb;border-color:#f9c4b0;height:18px;padding:0 6px;font-size:11px;margin-left:4px}.tag.hist-superseded{color:#7b5c34;background:#f6eee2;border-color:#decbb0}.tag.hist-missing{color:#9a4437;background:#fbe9e6;border-color:#eec1b8}.tag.hist-rev{color:#50467a;background:#f0ecfb;border-color:#d8cff5}.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#858585}.status-dot.on{background:#2f7d3d}
+    .recipe-select-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:13px;background:#fff;margin-bottom:12px}
+    .recipe-select-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;min-width:860px;font-variant-numeric:tabular-nums}
+    .recipe-select-table thead th{position:sticky;top:0;z-index:3;background:#fbf5ea;border-bottom:1px solid var(--line);border-right:1px solid #f0e6d7;padding:9px 10px;text-align:left;font-weight:800;color:#2d2924;white-space:nowrap}
+    .recipe-select-table thead th:last-child,.recipe-select-table tbody td:last-child{border-right:0}
+    .recipe-select-table thead th.center,.recipe-select-table tbody td.center{text-align:center}
+    .recipe-select-table thead th.num,.recipe-select-table tbody td.num{text-align:right}
+    .recipe-select-table tbody td{padding:8px 10px;border-bottom:1px solid #f2ebe0;border-right:1px solid #f5efe6;vertical-align:middle;white-space:nowrap;background:#fff}
+    .recipe-select-table tbody tr:last-child td{border-bottom:0}
+    .recipe-select-table tbody tr:hover td{background:#fffaf2}
+    .recipe-select-table tbody tr.row-selected td{background:#f7fbf4}
+    .recipe-select-table tbody tr.row-base td{background:#fdf7ec}
+    .recipe-select-table tbody tr.row-muted td{opacity:.62}
+    .recipe-select-table.cost-recipe-table tbody tr{cursor:pointer}
+    .recipe-select-table.cost-recipe-table tbody tr.row-active td{background:#f6efe2;font-weight:700}
+    .th-sort-btn{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:0;margin:0;border-radius:0;font:inherit;font-weight:800;color:inherit;cursor:pointer}
+    .th-sort-btn:hover{color:var(--primary-dark)}
+    .th-sort-btn.on{color:#6b4a1e}
+    .sort-ind{font-size:11px;color:#a09384}
+    .th-sort-btn.on .sort-ind{color:#6b4a1e}
+    .set-row{display:inline-flex;align-items:center;gap:6px}
+    .base-set{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:#fffaf3;color:#46392a;font-weight:700;font-size:12px;white-space:nowrap;cursor:pointer}
+    .base-set.active{background:#f3e8d6;border-color:#c6a982;color:#63451f}
+    .target-set{background:#fff}
+    .target-set.active{background:#eef7ee;border-color:#8cb88a;color:#2f5d2f}
+    .recipe-name-cell{max-width:240px;overflow:hidden;text-overflow:ellipsis}
+    .recipe-ver-cell{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+    .td-pos{color:#1f7a4d;font-weight:800}.td-neg{color:#c0392b;font-weight:800}
     .compare-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 12px}.export-btn{height:36px;padding:0 14px;border:1px solid #cdbba6;border-radius:10px;background:#fffaf3;color:#5a452d;font-weight:800}.export-btn:hover{background:#fff4e5}
     .col-sort-btn{margin-left:6px;padding:0 4px;height:18px;line-height:16px;border:1px solid transparent;border-radius:6px;background:none;color:#a2968a;font-size:12px;font-weight:800;opacity:0;transition:opacity .12s}
     .compare-table tbody tr:hover .col-sort-btn{opacity:1}
@@ -45,9 +72,8 @@
     .compare-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}.compare-layout.no-side{grid-template-columns:minmax(0,1fr)}.compare-table-wrap{border:1px solid var(--line);border-radius:15px;overflow:auto;background:var(--panel);box-shadow:0 3px 16px rgba(45,30,12,.04);max-height:988px}.compare-table{width:100%;min-width:1120px;border-collapse:separate;border-spacing:0;font-size:13px}.compare-table th{position:sticky;top:0;z-index:3;background:#fbf5ea;border-bottom:1px solid var(--line);color:#2d2924;height:58px;font-weight:900;text-align:center;padding:8px 10px}.compare-table th,.compare-table td{border-right:1px solid var(--line);border-bottom:1px solid #f0e6d7}.compare-table th:last-child,.compare-table td:last-child{border-right:0}.compare-table tbody td{height:62px;padding:7px 10px;vertical-align:middle;background:#fffdf9;text-align:center}.compare-table tbody tr:hover td{background:#fffaf2}.col-status{width:78px}.col-code{width:1%;white-space:nowrap;font-variant-numeric:tabular-nums}.col-name{width:1%;white-space:nowrap;text-align:left!important}.col-spec{width:1%;white-space:nowrap;text-align:left!important}.col-unit{width:1%;white-space:nowrap}.version-col{width:155px;text-align:center}.vh-tags{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:5px}.vh-tag{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:999px;font-size:10px;font-weight:700;line-height:1;border:1px solid transparent}.vh-tag.bom{color:#9a7b2a;background:#fbf3df;border-color:#ecdcb4}.vh-tag.off{color:#9a6a62;background:#f6ebe9;border-color:#e6cfc9}.vh-tag.base{color:#7a634a;background:#f3ece1;border-color:#e1d3bf}.vh-tag.target{color:#4a7a54;background:#eef6ee;border-color:#cfe3cf}.vh-tag.rev{color:#50467a;background:#f0ecfb;border-color:#d8cff5}.vh-tag.hist{color:#7b5c34;background:#f6eee2;border-color:#decbb0}.vh-tag.miss{color:#9a4437;background:#fbe9e6;border-color:#eec1b8}.cell-value{position:relative;text-align:center}.ratio-line{display:flex;align-items:center;justify-content:center;gap:6px;line-height:1.05}.ratio-main{font-size:15px;font-weight:900}.qty-line{margin-top:3px;color:#6d645a;font-size:12px}.flag{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;font-size:13px;font-weight:900}.flag.up{color:#c55537}.flag.down{color:#2e7d58}.flag.neutral{color:#89827a}.flag.new{font-size:11px;color:#6f54a7;background:#f0e8fb;padding:0 5px;border-radius:999px;min-width:auto}.flag.base{font-size:11px;color:#6b4a1e;background:#f7ead6;padding:0 5px;border-radius:999px;min-width:auto}.delta{margin-left:2px;font-size:11px;font-weight:800}.empty{color:#9a9287;font-weight:800;font-size:18px}.barLine{position:absolute;left:0;right:0;bottom:0;height:4px;margin:0;background:rgba(0,0,0,.05);border-radius:0;overflow:hidden}.barLine i{display:block;height:100%;border-radius:0;background:linear-gradient(90deg,rgba(126,89,45,.28),rgba(126,89,45,.58))}
     .status-badge{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:48px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:850;border:1px solid transparent}.st-change{color:#c2681a;background:#fff4e7;border-color:#ffd9ad}.st-replace{color:#2f75b5;background:#edf6ff;border-color:#bedaf5}.st-add{color:#7a55aa;background:#f5efff;border-color:#d8c7f2}.st-del{color:#a94535;background:#fff0ec;border-color:#f5c0b5}.st-same{color:#6b675f;background:#f4f2ef;border-color:#ded9d1}.st-history{color:#7b6852;background:#f6efe6;border-color:#e6d7c5}.codeWarn{color:#a83d2f!important;background:#fff1eb!important;font-weight:950}.warn-dot{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:4px;border-radius:50%;background:#d94a31;color:white;font-size:11px;font-weight:950;vertical-align:1px}.parent-warn{display:inline-flex;align-items:center;gap:5px;color:#a83d2f;background:#fff1eb;border:1px solid #f3b6a8;border-radius:8px;padding:2px 6px}
     .side-panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;box-shadow:0 3px 16px rgba(45,30,12,.04);min-height:390px}.side-title{font-size:18px;font-weight:900;margin-bottom:14px}.side-sub{color:var(--muted);font-size:12px;margin-top:-7px;margin-bottom:14px;line-height:1.5}.insight{display:grid;grid-template-columns:28px 1fr;gap:10px;margin:13px 0 18px;align-items:flex-start}.insight-num{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:13px;background:#c87528}.insight-num.blue{background:#3c7dbb}.insight-num.purple{background:#7b5caf}.insight-text{line-height:1.6;font-size:14px;color:#332e29}.composition{margin-top:16px;border:1px solid var(--line);background:#fffaf3;border-radius:13px;padding:12px}.composition h3{margin:0 0 10px;font-size:15px}.comp-target-title{margin:10px 0 6px;color:#5e5143;font-size:12px;font-weight:900}.comp-target-title:first-child{margin-top:0}.comp-row{display:grid;grid-template-columns:76px 1fr 54px;gap:8px;align-items:center;margin:8px 0;font-size:12px;color:#5d5145}.comp-bar{height:8px;background:rgba(0,0,0,.055);border-radius:999px;overflow:hidden}.comp-bar i{display:block;height:100%;background:rgba(126,89,45,.48);border-radius:999px}.comp-val{text-align:right;font-weight:800}.raw-toggle{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:15px;overflow:hidden}.raw-toggle summary{cursor:pointer;padding:14px 16px;font-weight:850;color:#453a2d;background:#fffaf3}.raw-table{max-height:300px;overflow:auto;border-top:1px solid var(--line)}.raw-table table{min-width:1200px;font-size:12px}.raw-table thead th{height:34px}.raw-table tbody td{height:32px;padding:5px 8px;text-align:center}
-    .version-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 16px}.version-tabs button{border:1px solid var(--line);background:#fff;height:40px;padding:0 18px}.version-tabs button.active{background:linear-gradient(180deg,#826641,var(--primary-dark));color:#fff;border-color:transparent;box-shadow:0 8px 18px rgba(95,73,44,.2)}
-    .version-tabs.multi button::before{content:"☐ ";font-weight:800}.version-tabs.multi button.active::before{content:"☑ "}
-    .cost-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 2px}.cost-hint{color:#7d7367;font-size:12px}
+    .cost-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 8px}.cost-hint{color:#7d7367;font-size:12px}
+    .cost-list-hint{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 8px;font-size:12px;color:#7d7367}
     .cost-summary-table{width:max-content;min-width:auto;max-width:100%}.cost-summary-table th:first-child,.cost-summary-table td:first-child{width:1%;white-space:nowrap;padding-right:26px}.cost-summary-table thead th:not(:first-child),.cost-summary-table tbody td:not(:first-child){min-width:186px}.cost-summary-table th,.cost-summary-table td{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.cost-summary-table th:first-child,.cost-summary-table td:first-child{text-align:left;position:sticky;left:0;background:#fbf5ea;z-index:2;font-weight:800}.cost-summary-table tbody td:first-child{background:#fdf9f2}.cost-summary-table tr.caliber-head td{border-top:2px solid #e2d5c2}.cost-summary-table tr.caliber-head td:first-child{font-size:14px}.cost-summary-table tr.caliber-sub td:first-child{padding-left:24px;font-weight:600;color:#8b8177}.cost-summary-table td.best{background:#eef7f0;color:#1f7a4d;font-weight:800}.cost-summary-table td.worst{background:#fdf0ee;color:#c0392b;font-weight:800}.cost-summary-table input.cell-input{width:110px;height:32px;padding:0 8px;text-align:right;border-radius:8px;font:inherit;color:#e63716;border:1px solid #ffc39d;background:#fff8f2;outline:none}.cost-summary-table input.cell-input:focus{border-color:#e68a54;background:#fff;box-shadow:0 0 0 3px rgba(200,74,27,.10)}
     .cost-matrix-table{min-width:auto}.cost-matrix-table thead tr.group th{font-size:17px}.cost-matrix-table thead tr.columns th{top:58px}.cost-matrix-table td.fix-col.center,.cost-matrix-table th.fix-col.center{text-align:center}.cost-matrix-table .recipe-end{border-right:3px solid #c4b5a1}.cost-matrix-table .fix-col{position:sticky;z-index:2;text-align:left;background:#fff}.cost-matrix-table thead .fix-col{background:#f2eadc;z-index:5}.cost-matrix-table tfoot .fix-col{background:linear-gradient(180deg,#fbfcfb,#f4faf7)}.cost-matrix-table tbody tr:hover td.fix-col{background:#fbf8f2}.cost-matrix-table .rc-end{border-right:2px solid #d7cec0}.cost-matrix-table td.excluded-tag{color:#9a9287;font-size:12px;font-weight:500}.cost-matrix-table thead tr.group th.recipe-head{font-size:17px}
     .total-row{display:grid;grid-template-columns:minmax(320px,1.1fr) minmax(376px,1.5fr);gap:14px;margin:12px 0 18px;align-items:stretch}
@@ -75,11 +101,11 @@
     .g-recipe{background:linear-gradient(180deg,rgba(230,248,241,.95),rgba(248,252,250,.95))!important;color:#00674e}.g-system{background:linear-gradient(180deg,rgba(255,245,226,.95),rgba(255,251,244,.95))!important;color:#a36300}.g-current{background:linear-gradient(180deg,rgba(255,235,224,.95),rgba(255,247,243,.95))!important;color:#d83b12}.g-sim{background:linear-gradient(180deg,rgba(241,238,255,.95),rgba(249,248,255,.95))!important;color:#4030a8}.g-action{background:linear-gradient(180deg,#fafafa,#ffffff)!important;color:#374151}:is(.cost-table,.cost-matrix-table) .basic-end{border-right:2px solid #d7cec0}:is(.cost-table,.cost-matrix-table) .formula-end{border-right:2px solid #d7cec0}:is(.cost-table,.cost-matrix-table) .sim-end{border-right:2px solid #d7cec0}:is(.cost-table,.cost-matrix-table) .price-end{border-right:2px solid #d7cec0}:is(.cost-table,.cost-matrix-table) .cost-end{border-right:2px solid #d7cec0}:is(.cost-table,.cost-matrix-table) td.qty{font-weight:600}:is(.cost-table,.cost-matrix-table) td.sys-price,:is(.cost-table,.cost-matrix-table) td.sys-cost{color:#a76700}:is(.cost-table,.cost-matrix-table) td.cur-cost{color:#e63716;font-weight:800}:is(.cost-table,.cost-matrix-table) td.sim-cost{color:#4b45bf;font-weight:800}:is(.cost-table,.cost-matrix-table) td.sim-ratio{color:#4b45bf;font-weight:700}:is(.cost-table,.cost-matrix-table) td.zero{color:#8b94a3}:is(.cost-table,.cost-matrix-table) td.ratio-cell{position:relative}:is(.cost-table,.cost-matrix-table) td.ratio-cell .ratio-value{position:relative;z-index:2}:is(.cost-table,.cost-matrix-table) td.ratio-cell::after{content:"";position:absolute;left:0;bottom:-1px;width:var(--bar,0%);height:2px;background:rgba(166,137,98,.38);border-radius:0 1px 1px 0;pointer-events:none}:is(.cost-table,.cost-matrix-table) td.ratio-cell.sim-ratio::after{background:rgba(116,99,194,.34)}:is(.cost-table,.cost-matrix-table) tfoot td.ratio-cell::after{display:none}:is(.cost-table,.cost-matrix-table) .subtle-source{display:block;margin-top:3px;color:#7d8291;font-size:13px;font-weight:500}:is(.cost-table,.cost-matrix-table) .source-dot{display:inline-block;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#f0a275;vertical-align:2px}:is(.cost-table,.cost-matrix-table) tfoot td{height:58px;font-weight:800;border-top:1px solid #ccbfae;border-bottom:0;text-align:center}:is(.cost-table,.cost-matrix-table) .sum-basic{color:#00674e;background:linear-gradient(180deg,#f4fbf6,#edf8f1)}:is(.cost-table,.cost-matrix-table) .sum-formula{color:#33402f;background:linear-gradient(180deg,#fbfcfb,#f4faf7)}:is(.cost-table,.cost-matrix-table) .sum-sim{color:#4b45bf;background:linear-gradient(180deg,#fbf9ff,#f1eeff)}:is(.cost-table,.cost-matrix-table) .sum-price{color:#8b94a3;background:linear-gradient(180deg,#fff8f1,#fff0e4)}:is(.cost-table,.cost-matrix-table) .sum-cost{background:linear-gradient(180deg,#fbfcfb,#f4faf7)}:is(.cost-table,.cost-matrix-table) .sum-op{background:#fff;color:#6b7280}
     .cost-status{margin-left:8px;font-size:13px;font-weight:700;color:#3f7a4c;opacity:0;transition:opacity .2s ease}.cost-status.show{opacity:1}
     @keyframes fmspin{to{transform:rotate(360deg)}}.fmspin{display:inline-block;width:12px;height:12px;border:2px solid #cbd5e1;border-top-color:#2563eb;border-radius:50%;animation:fmspin .8s linear infinite;vertical-align:-2px;margin-right:6px}.cost-loading{color:#6b7280;font-weight:600;margin-left:4px}
-    .num{text-align:right}.center{text-align:center}.price-input,.sim-qty-input{width:76px;max-width:76px;height:34px;padding:0 10px;text-align:right;border-radius:9px;outline:none;font:inherit;background:#fff}.sim-qty-input{color:#4b45bf;border:1px solid #d4ccff;background:#fbfaff}.price-input{color:#e63716;border:1px solid #ffc39d;background:#fff8f2}.sim-qty-input:focus{box-shadow:0 0 0 4px rgba(91,74,201,.10);border-color:#8f82ff;background:#fff}.price-input:focus{box-shadow:0 0 0 4px rgba(200,74,27,.10);border-color:#e68a54;background:#fff}.price-cell{position:relative;display:inline-flex;align-items:center;justify-content:center}.price-cell[data-tooltip]:hover::after,.price-cell[data-tooltip]:focus-within::after{content:attr(data-tooltip);position:absolute;z-index:20;left:50%;top:calc(100% + 8px);transform:translateX(-50%);background:rgba(34,31,28,.96);color:#fff;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:650;white-space:nowrap;box-shadow:0 8px 16px rgba(0,0,0,.22)}.price-cell[data-tooltip]:hover::before,.price-cell[data-tooltip]:focus-within::before{content:"";position:absolute;z-index:21;left:50%;top:calc(100% + 2px);transform:translateX(-50%);border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:6px solid rgba(34,31,28,.96)}.reset-link{height:34px;padding:0 14px;border:1px solid #dacdbd;background:#fffdf8;color:#66584a;font-weight:700;border-radius:9px;cursor:pointer}.reset-link:hover{background:#f8f3eb}
+    .num{text-align:right}.center{text-align:center}.price-input,.sim-qty-input{width:76px;max-width:76px;height:34px;padding:0 10px;text-align:right;border-radius:9px;outline:none;font:inherit;background:#fff}.sim-qty-input{color:#4b45bf;border:1px solid #d4ccff;background:#fbfaff}.price-input{color:#e63716;border:1px solid #ffc39d;background:#fff8f2}.price-input.manual-applied{border-color:#e06b3d;background:#fff1ea;font-weight:750;box-shadow:inset 0 0 0 1px rgba(224,107,61,.22)}.sim-qty-input:focus{box-shadow:0 0 0 4px rgba(91,74,201,.10);border-color:#8f82ff;background:#fff}.price-input:focus{box-shadow:0 0 0 4px rgba(200,74,27,.10);border-color:#e68a54;background:#fff}.price-cell{position:relative;display:inline-flex;align-items:center;justify-content:center}.price-cell[data-tooltip]:hover::after,.price-cell[data-tooltip]:focus-within::after{content:attr(data-tooltip);position:absolute;z-index:20;left:50%;top:calc(100% + 8px);transform:translateX(-50%);background:rgba(34,31,28,.96);color:#fff;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:650;white-space:pre-line;box-shadow:0 8px 16px rgba(0,0,0,.22)}.price-cell[data-tooltip]:hover::before,.price-cell[data-tooltip]:focus-within::before{content:"";position:absolute;z-index:21;left:50%;top:calc(100% + 2px);transform:translateX(-50%);border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:6px solid rgba(34,31,28,.96)}.reset-link{height:34px;padding:0 14px;border:1px solid #dacdbd;background:#fffdf8;color:#66584a;font-weight:700;border-radius:9px;cursor:pointer}.reset-link:hover{background:#f8f3eb}
     .modal{position:fixed;inset:0;background:rgba(30,22,12,.28);display:none;align-items:center;justify-content:center;padding:16px}.modal.show{display:flex}.auth-panel{width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
-    .history-revisions{grid-column:1/-1;padding:10px 0 0}.history-revisions summary{font-weight:700;cursor:pointer;color:var(--muted)}.history-revisions[open] summary{margin-bottom:10px}
-    @media (max-width:1100px){.version-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.compare-layout{grid-template-columns:1fr}.summary-grid{grid-template-columns:repeat(3,minmax(120px,1fr))}}
-    @media (max-width:900px){.form{grid-template-columns:1fr}.child-list{grid-template-columns:1fr}.topbar{flex-direction:column}.total-row{grid-template-columns:1fr}.wrap{padding:18px 14px 48px}.summary-grid{grid-template-columns:1fr}.version-grid{grid-template-columns:1fr}}
+    .history-revisions{padding:8px 10px 10px;border-top:1px dashed var(--line);background:#fcf8f0}.history-revisions summary{font-weight:700;cursor:pointer;color:var(--muted);padding:4px 2px}.history-revisions[open] summary{margin-bottom:8px}
+    @media (max-width:1100px){.compare-layout{grid-template-columns:1fr}.summary-grid{grid-template-columns:repeat(3,minmax(120px,1fr))}}
+    @media (max-width:900px){.form{grid-template-columns:1fr}.child-list{grid-template-columns:1fr}.topbar{flex-direction:column}.total-row{grid-template-columns:1fr}.wrap{padding:18px 14px 48px}.summary-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -141,10 +167,10 @@
       </div>
       <div id="comparePanel" class="compare-panel hidden">
         <div class="section-head">
-          <div class="section-title">选择参与对比的配方 <span class="hint">卡片显示父件编码，避免同名不同编码混淆</span></div>
+          <div class="section-title">选择参与对比的配方 <span class="hint">列表一行显示一个配方，点击表头可按属性排序，勾选后对比物料明细</span></div>
           <div class="hint">红色感叹号表示编码格式与多数物料不一致</div>
         </div>
-        <div id="versionGrid" class="version-grid"></div>
+        <div id="versionGrid" class="recipe-select-wrap"></div>
         <div class="compare-toolbar">
           <button id="renderCompareBtn" class="btn primary" type="button">生成对比</button>
           <div class="dropdown">
@@ -274,7 +300,8 @@
         <span id="costSelectedNote" class="cost-count"></span>
         <span class="cost-hint">「当下价格」按子件编码全局共享，改一次所有配方同步；「模拟数量」同样是全局值，各版本原数量不同，故此处只读——要改请切回「单本」。</span>
       </div>
-      <div id="versionTabs" class="version-tabs"></div>
+      <div id="costListHint" class="cost-list-hint"></div>
+      <div id="versionTabs" class="recipe-select-wrap"></div>
       <div id="historyCostNote" class="notice hidden"></div>
       <div id="costTotals" class="total-row"></div>
       <div id="costCompareWrap" class="hidden">
@@ -340,16 +367,22 @@
     const COST_MODE_KEY='formula_cost_mode';
     const SORT_KEY='formula_compare_sort';
     const COL_SORT_KEY='formula_compare_col_sort_metric';
+    const VERSION_LIST_SORT_KEY='formula_version_list_sort';
+    const COST_LIST_SORT_KEY='formula_cost_list_sort';
     const MAX_VISIBLE_COMPARE_ROWS=15;
     const VIEW_DEFAULTS=CompareCore.VIEW_DEFAULTS;
     const COST_VIEW_DEFAULTS={recipeGroup:false,systemGroup:false,currentGroup:true,simGroup:false,spec:true};
     const COST_GROUP_KEYS=['recipeGroup','systemGroup','currentGroup','simGroup'];
-    const state={token:'',fileId:'',cost:null,selectedKey:'',manualPrices:{},priceTimes:{},simulatedQuantities:{},simSalesPrices:{},simSalesTimes:{},otherCosts:{},otherCostTimes:{},focusCode:'',focusSimCode:'',focusMetric:'',queryRows:[],versions:[],selectedKeys:new Set(),baseKey:'',targetKeys:new Set(),activeFilter:'all',queryScope:{query:'',child_codes:[],child_match:'any'},activeScope:{bom:'1',disabled:'all',includeHistory:false},activeHistoryIds:[],capabilities:{can_read:false,can_read_history:false,can_calculate_cost:false},childItems:[],childSelected:new Set(),childMatch:'any',childTruncated:false,view:{...VIEW_DEFAULTS},sort:{...CompareCore.SORT_DEFAULT},colSort:{...CompareCore.COL_SORT_DEFAULT},costMode:'single',costSelectedKeys:new Set(),costSelectionReady:false,costView:{...COST_VIEW_DEFAULTS},majority:{parentCode:'',itemLen:0,itemPrefix:''}};
+    const state={token:'',fileId:'',cost:null,selectedKey:'',manualPrices:{},priceTimes:{},priceMeta:{},simulatedQuantities:{},simSalesPrices:{},simSalesTimes:{},simSalesMeta:{},otherCosts:{},otherCostTimes:{},otherCostMeta:{},manualPricesSynced:false,focusCode:'',focusSimCode:'',focusMetric:'',queryRows:[],versions:[],selectedKeys:new Set(),baseKey:'',targetKeys:new Set(),activeFilter:'all',queryScope:{query:'',child_codes:[],child_match:'any'},activeScope:{bom:'1',disabled:'all',includeHistory:false},activeHistoryIds:[],capabilities:{can_read:false,can_read_history:false,can_calculate_cost:false},childItems:[],childSelected:new Set(),childMatch:'any',childTruncated:false,view:{...VIEW_DEFAULTS},sort:{...CompareCore.SORT_DEFAULT},colSort:{...CompareCore.COL_SORT_DEFAULT},versionListSort:{...CompareCore.VERSION_SORT_DEFAULT},costListSort:{...CostCore.COST_LIST_SORT_DEFAULT},costMode:'single',costSelectedKeys:new Set(),costSelectionReady:false,costView:{...COST_VIEW_DEFAULTS},majority:{parentCode:'',itemLen:0,itemPrefix:''}};
     const loadViewOptions=()=>{try{const saved=JSON.parse(localStorage.getItem(VIEW_KEY)||'{}');if('arrow' in saved&&!('delta' in saved))saved.delta=saved.arrow;return{...VIEW_DEFAULTS,...saved}}catch{return {...VIEW_DEFAULTS}}};
     const saveViewOptions=()=>localStorage.setItem(VIEW_KEY,JSON.stringify(state.view));
     const loadCostViewOptions=()=>{try{return{...COST_VIEW_DEFAULTS,...JSON.parse(localStorage.getItem(COST_VIEW_KEY)||'{}')}}catch{return {...COST_VIEW_DEFAULTS}}};
     const saveCostViewOptions=()=>localStorage.setItem(COST_VIEW_KEY,JSON.stringify(state.costView));
     const loadSortOptions=()=>{try{return{...CompareCore.SORT_DEFAULT,...JSON.parse(localStorage.getItem(SORT_KEY)||'{}')}}catch{return {...CompareCore.SORT_DEFAULT}}};
+    const loadVersionListSort=()=>{try{return{...CompareCore.VERSION_SORT_DEFAULT,...JSON.parse(localStorage.getItem(VERSION_LIST_SORT_KEY)||'{}')}}catch{return {...CompareCore.VERSION_SORT_DEFAULT}}};
+    const saveVersionListSort=()=>localStorage.setItem(VERSION_LIST_SORT_KEY,JSON.stringify(state.versionListSort));
+    const loadCostListSort=()=>{try{return{...CostCore.COST_LIST_SORT_DEFAULT,...JSON.parse(localStorage.getItem(COST_LIST_SORT_KEY)||'{}')}}catch{return {...CostCore.COST_LIST_SORT_DEFAULT}}};
+    const saveCostListSort=()=>localStorage.setItem(COST_LIST_SORT_KEY,JSON.stringify(state.costListSort));
     // 列排序只记「依据」，基准子件不跨查询保留（换了配方那个子件多半不存在了）。
     const loadColSortMetric=()=>localStorage.getItem(COL_SORT_KEY)==='qty'?'qty':'ratio';
     const saveColSortMetric=()=>localStorage.setItem(COL_SORT_KEY,state.colSort.metric);
@@ -364,7 +397,92 @@
     const saveSimulatedQuantities=()=>localStorage.setItem(SIM_QTY_KEY,JSON.stringify(state.simulatedQuantities));
     const saveSimSalesPrices=()=>{localStorage.setItem(SIM_SALES_KEY,JSON.stringify(state.simSalesPrices));localStorage.setItem(SIM_SALES_TIME_KEY,JSON.stringify(state.simSalesTimes));};
     const saveOtherCosts=()=>{localStorage.setItem(OTHER_COST_KEY,JSON.stringify(state.otherCosts));localStorage.setItem(OTHER_COST_TIME_KEY,JSON.stringify(state.otherCostTimes));};
-    const fmtPriceTime=(ts)=>{if(!ts)return'';const d=new Date(ts);const p=(n)=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;};
+    const fmtPriceTime=(ts)=>{if(!ts)return'';const d=new Date(ts);if(Number.isNaN(d.getTime()))return'';const p=(n)=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;};
+    function applyServerManualPrices(store){
+      if(!store||typeof store!=='object')return;
+      const syncScope=(bucket)=>{
+        const values={},times={},meta={};
+        Object.entries(bucket||{}).forEach(([k,entry])=>{
+          if(!entry||entry.price==null||!Number.isFinite(Number(entry.price)))return;
+          values[k]=Number(entry.price);
+          const parsed=entry.updated_at?Date.parse(entry.updated_at):NaN;
+          if(Number.isFinite(parsed))times[k]=parsed;
+          meta[k]={updated_at:entry.updated_at||'',updated_by:entry.updated_by||''};
+        });
+        return{values,times,meta};
+      };
+      const mat=syncScope(store.material);
+      const sal=syncScope(store.sales);
+      const oth=syncScope(store.other_cost);
+      const serverCount=Object.keys(mat.values).length+Object.keys(sal.values).length+Object.keys(oth.values).length;
+      const MIGRATED_KEY='formula_manual_prices_migrated_v1';
+      if(serverCount===0&&!localStorage.getItem(MIGRATED_KEY)){
+        const patches=[];
+        Object.entries(state.manualPrices||{}).forEach(([k,v])=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>=0)patches.push({scope_type:'material',scope_key:k,price:Number(v)});});
+        Object.entries(state.simSalesPrices||{}).forEach(([k,v])=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>=0)patches.push({scope_type:'sales',scope_key:k,price:Number(v)});});
+        Object.entries(state.otherCosts||{}).forEach(([k,v])=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)patches.push({scope_type:'other_cost',scope_key:k,price:Number(v)});});
+        localStorage.setItem(MIGRATED_KEY,'1');
+        state.manualPricesSynced=true;
+        if(patches.length){persistManualPricePatches(patches);return;}
+      }else{
+        localStorage.setItem(MIGRATED_KEY,'1');
+      }
+      state.manualPrices=mat.values;state.priceTimes=mat.times;state.priceMeta=mat.meta;
+      state.simSalesPrices=sal.values;state.simSalesTimes=sal.times;state.simSalesMeta=sal.meta;
+      state.otherCosts=oth.values;state.otherCostTimes=oth.times;state.otherCostMeta=oth.meta;
+      state.manualPricesSynced=true;
+      saveManualPrices();saveSimSalesPrices();saveOtherCosts();
+    }
+    async function loadServerManualPrices(){
+      syncAuth();
+      if(!state.token)return;
+      try{
+        const data=await api('/v1/recipes/manual-prices',{method:'GET'});
+        if(data&&data.manual_prices_store)applyServerManualPrices(data.manual_prices_store);
+      }catch(error){
+        if(!error||(error.status!==401&&error.status!==403)){}
+      }
+    }
+    async function persistManualPricePatches(items){
+      if(!items||!items.length)return;
+      syncAuth();
+      if(!state.token)return;
+      try{
+        const data=await api('/v1/recipes/manual-prices',{method:'PUT',body:JSON.stringify({items})});
+        if(data&&data.manual_prices_store){
+          const updateMeta=(bucket,target)=>{
+            Object.keys(target).forEach((k)=>delete target[k]);
+            Object.entries(bucket||{}).forEach(([k,entry])=>{
+              target[k]={updated_at:(entry&&entry.updated_at)||'',updated_by:(entry&&entry.updated_by)||''};
+            });
+          };
+          updateMeta(data.manual_prices_store.material,state.priceMeta);
+          updateMeta(data.manual_prices_store.sales,state.simSalesMeta);
+          updateMeta(data.manual_prices_store.other_cost,state.otherCostMeta);
+          state.manualPricesSynced=true;
+        }
+        flashCostStatus('已保存 ✓');
+      }catch(error){
+        showError(`手动价格未能保存到服务器：${error.message||'请求失败'}`);
+      }
+    }
+    function formatManualTip(ts,meta,extraLine){
+      const parts=[];
+      const tStr=fmtPriceTime(ts||(meta&&meta.updated_at));
+      if(tStr)parts.push(`更新时间：${tStr}`);
+      if(meta&&meta.updated_by)parts.push(`更新人：${meta.updated_by}`);
+      if(extraLine)parts.push(extraLine);
+      return parts.join('\n');
+    }
+    function nextListSortState(current,key,defaultDesc){
+      if(!current||current.sortKey!==key)return{sortKey:key,sortDir:defaultDesc?'desc':'asc'};
+      if((defaultDesc&&current.sortDir==='desc')||(!defaultDesc&&current.sortDir==='asc'))return{sortKey:key,sortDir:defaultDesc?'asc':'desc'};
+      return{sortKey:'default',sortDir:'asc'};
+    }
+    function sortIndicatorHtml(current,key){
+      if(!current||current.sortKey!==key)return '<span class="sort-ind">⇅</span>';
+      return `<span class="sort-ind">${current.sortDir==='desc'?'▼':'▲'}</span>`;
+    }
     const syncAuth=()=>{state.token=getAuthToken();loginBtn.classList.toggle('hidden',Boolean(state.token));logoutBtn.classList.toggle('hidden',!state.token);};
     function showError(message){AliECSToast.show(message,'error')}
     function showSuccess(message){AliECSToast.show(message,'success')}
@@ -492,51 +610,64 @@
     function renderVersionCards(){
       normalizeTargets();
       const archivesOpen=versionGrid.querySelector('.history-revisions')?.open??true;
-      const renderCard=(version)=>{
+      const sortedVersions=CompareCore.sortVersions(state.versions,state.versionListSort);
+      const sortBtn=(key,label)=>`<button type="button" class="th-sort-btn${state.versionListSort.sortKey===key?' on':''}" data-ver-sort="${key}">${label}${sortIndicatorHtml(state.versionListSort,key)}</button>`;
+      const showHistCol=Boolean(state.activeScope.includeHistory||sortedVersions.some((v)=>v.isHistory||v.revision!=null));
+      const renderRow=(version)=>{
         const selected=state.selectedKeys.has(version.key);
         const isBase=state.baseKey===version.key;
         const isTarget=isTargetVersion(version);
         const disabled=rowDisabled(version);
-        const showHistMeta=Boolean(state.activeScope.includeHistory||version.isHistory||version.revision!=null);
         const histTag=version.historyStatus==='superseded'
-          ?'<span class="tag hist-superseded" style="margin-left:6px">已被替换</span>'
-          :(version.historyStatus==='missing'?'<span class="tag hist-missing" style="margin-left:6px">源端未见</span>':'');
-        const revTag=version.revision!=null?`<span class="tag hist-rev">R${escapeHtml(version.revision)}</span>`:'';
-        return `<div class="version-card ${selected?'selected':''} ${isBase?'base':''} ${!selected?'disabled-by-user':''}">
-          <div class="v-head">
-            <input type="checkbox" data-role="participate" data-key="${escapeHtml(version.key)}" ${selected?'checked':''} aria-label="参与对比"/>
-            <div class="v-title">
-              <div class="v-name" title="${escapeHtml(version.parentName)}">${escapeHtml(version.parentName)||'-'}</div>
-              <div class="v-code">
-                <span class="${isSpecialParentCode(version.parentCode)?'parent-warn':''}" title="${isSpecialParentCode(version.parentCode)?'父件编码与多数版本不一致':''}">${escapeHtml(version.parentCode)}${isSpecialParentCode(version.parentCode)?'<span class="warn-dot">!</span>':''}</span>
-                ${revTag}
-                ${isTarget?'<span class="tag target">当前目标</span>':''}
-              </div>
-              <div class="v-version" title="${escapeHtml(version.version)}">${escapeHtml(version.version||'-')}</div>
+          ?'<span class="tag hist-superseded" style="margin-left:4px">已被替换</span>'
+          :(version.historyStatus==='missing'?'<span class="tag hist-missing" style="margin-left:4px">源端未见</span>':'');
+        const revTag=version.revision!=null?`<span class="tag hist-rev" style="margin-left:4px">R${escapeHtml(version.revision)}</span>`:'';
+        const rowCls=[selected?'row-selected':'row-muted',isBase?'row-base':''].filter(Boolean).join(' ');
+        return `<tr class="${rowCls}">
+          <td class="center"><input type="checkbox" data-role="participate" data-key="${escapeHtml(version.key)}" ${selected?'checked':''} aria-label="参与对比"/></td>
+          <td><span class="${isSpecialParentCode(version.parentCode)?'parent-warn':''}" title="${isSpecialParentCode(version.parentCode)?'父件编码与多数版本不一致':''}">${escapeHtml(version.parentCode)}${isSpecialParentCode(version.parentCode)?'<span class="warn-dot">!</span>':''}</span>${revTag}</td>
+          <td class="recipe-name-cell" title="${escapeHtml(version.parentName)}">${escapeHtml(version.parentName)||'-'}</td>
+          <td class="recipe-ver-cell" title="${escapeHtml(version.version)}">${escapeHtml(version.version||'-')}</td>
+          <td class="num">${version.rows.length}</td>
+          <td class="center">${version.defaultBOM==='1'?'<span class="tag default">默认BOM</span>':'<span class="muted">—</span>'}</td>
+          <td><span class="status-dot ${disabled?'':'on'}"></span>${disabled?'停用':'启用'}${histTag}</td>
+          ${showHistCol?`<td title="${escapeHtml(version.discoveredAt||'未知')}">${escapeHtml(formatDiscoveredAt(version.discoveredAt))}</td>`:''}
+          <td class="center">
+            <div class="set-row">
+              <label class="base-set ${isBase?'active':''}"><input type="radio" name="baseVersion" data-key="${escapeHtml(version.key)}" ${isBase?'checked':''}/>${isBase?'基准':'设为基准'}</label>
+              <label class="base-set target-set ${isTarget?'active':''}"><input type="checkbox" name="targetVersion" data-key="${escapeHtml(version.key)}" ${isTarget?'checked':''}/>${isTarget?'目标':'设为目标'}</label>
             </div>
-          </div>
-          <div class="v-meta">
-            <div class="m-key">子件数</div><div class="m-val">${version.rows.length}</div>
-            <div class="m-key">状态</div><div class="m-val"><span class="status-dot ${disabled?'':'on'}"></span>${disabled?'停用':'启用'}${version.defaultBOM==='1'?'<span class="tag default" style="margin-left:6px">默认BOM</span>':''}${histTag}</div>
-            ${showHistMeta?`<div class="m-key">发现时间</div><div class="m-val" title="${escapeHtml(version.discoveredAt||'未知')}">${escapeHtml(formatDiscoveredAt(version.discoveredAt))}</div>`:''}
-          </div>
-          <div class="set-row">
-            <label class="base-set ${isBase?'active':''}">
-              <input type="radio" name="baseVersion" data-key="${escapeHtml(version.key)}" ${isBase?'checked':''}/>
-              ${isBase?'基准':'设为基准'}
-            </label>
-            <label class="base-set target-set ${isTarget?'active':''}">
-              <input type="checkbox" name="targetVersion" data-key="${escapeHtml(version.key)}" ${isTarget?'checked':''}/>
-              ${isTarget?'目标':'设为目标'}
-            </label>
-          </div>
-        </div>`;
+          </td>
+        </tr>`;
       };
-      const current=state.versions.filter((version)=>!version.isHistory);
-      const archived=state.versions.filter((version)=>version.isHistory);
-      versionGrid.innerHTML=current.map(renderCard).join('')+(archived.length
-        ?`<details class="history-revisions" ${archivesOpen?'open':''}><summary>历史修订（${archived.length}）</summary><div class="version-grid">${archived.map(renderCard).join('')}</div></details>`
+      const buildTable=(list)=>`<table class="recipe-select-table">
+        <thead><tr>
+          <th class="center">对比</th>
+          <th>${sortBtn('parentCode','父件编码')}</th>
+          <th>${sortBtn('parentName','父件名称')}</th>
+          <th>${sortBtn('version','版本号')}</th>
+          <th class="num">${sortBtn('itemCount','子件数')}</th>
+          <th class="center">${sortBtn('defaultBOM','默认BOM')}</th>
+          <th>${sortBtn('disabled','状态')}</th>
+          ${showHistCol?'<th>发现时间</th>':''}
+          <th class="center">操作</th>
+        </tr></thead>
+        <tbody>${list.map(renderRow).join('')}</tbody>
+      </table>`;
+      const current=sortedVersions.filter((version)=>!version.isHistory);
+      const archived=sortedVersions.filter((version)=>version.isHistory);
+      versionGrid.innerHTML=(current.length?buildTable(current):'')+(archived.length
+        ?`<details class="history-revisions" ${archivesOpen?'open':''}><summary>历史修订（${archived.length}）</summary>${buildTable(archived)}</details>`
         :'');
+      versionGrid.querySelectorAll('[data-ver-sort]').forEach((btn)=>{
+        btn.addEventListener('click',()=>{
+          const key=btn.dataset.verSort;
+          const descFirst=key==='itemCount'||key==='defaultBOM';
+          state.versionListSort=nextListSortState(state.versionListSort,key,descFirst);
+          saveVersionListSort();
+          renderVersionCards();
+        });
+      });
       versionGrid.querySelectorAll('input[data-role="participate"]').forEach((checkbox)=>{
         checkbox.addEventListener('change',(event)=>{
           const key=event.target.dataset.key;
@@ -758,11 +889,15 @@
     function costPayload(){
       const scope=state.queryScope;
       const reqScope=state.activeScope||currentScope();
-      return{query:scope.query,child_codes:scope.child_codes,child_match:scope.child_match,default_bom:reqScope.bom,include_disabled:true,include_history:Boolean(reqScope.includeHistory),history_ids:reqScope.includeHistory?[...(state.activeHistoryIds||[])]:[],manual_prices:state.manualPrices,simulated_quantities:state.simulatedQuantities};
+      return{query:scope.query,child_codes:scope.child_codes,child_match:scope.child_match,default_bom:reqScope.bom,include_disabled:true,include_history:Boolean(reqScope.includeHistory),history_ids:reqScope.includeHistory?[...(state.activeHistoryIds||[])]:[],manual_prices:state.manualPricesSynced?state.manualPrices:{},simulated_quantities:state.simulatedQuantities};
     }
     async function fetchCost(){
       if(!state.queryScope.query)return;
       state.cost=await api('/v1/recipes/cost',{method:'POST',body:JSON.stringify(costPayload())});
+      if(state.cost&&state.cost.manual_prices_store){
+        applyServerManualPrices(state.cost.manual_prices_store);
+        recomputeAllCosts();
+      }
       state.costSelectionReady=false;state.costSelectedKeys=new Set();
       if(!state.selectedKey&&state.cost.recipes&&state.cost.recipes.length)state.selectedKey=state.cost.recipes[0].key;
       renderCost();
@@ -954,6 +1089,16 @@
       }
       return base;
     };
+    const recipeDisabledFlag=(recipe)=>Boolean(recipe&&recipe.disabled&&String(recipe.disabled).trim()!==''&&String(recipe.disabled).trim()!=='0'&&String(recipe.disabled).trim()!=='否'&&String(recipe.disabled).trim().toLowerCase()!=='false');
+    function sortedCostRecipes(){
+      const recipes=(state.cost&&state.cost.recipes)||[];
+      return CostCore.sortCostRecipes(recipes,{
+        sortKey:state.costListSort.sortKey,
+        sortDir:state.costListSort.sortDir,
+        getSalesPrice:simSalesPriceFor,
+        getMargin:(recipe)=>profitFor(recipe,recipe?recipe.current_total:null).margin,
+      });
+    }
     function renderCost(){
       const recipes=(state.cost&&state.cost.recipes)||[];
       costPanel.classList.toggle('hidden',!recipes.length);
@@ -976,12 +1121,82 @@
       costSingleWrap.classList.toggle('hidden',compare);
       costTotals.classList.toggle('hidden',compare);
       resetAllSimBtn.classList.toggle('hidden',compare);
-      versionTabs.classList.toggle('multi',compare);
-      versionTabs.innerHTML=recipes.map((recipe)=>{
+      const listHint=document.getElementById('costListHint');
+      if(listHint){
+        listHint.innerHTML=compare
+          ?`<span>共 ${recipes.length} 本配方（一行显示一个），点击表头可按属性排序，勾选多本进行成本与利润对比</span>`
+          :`<span>共 ${recipes.length} 本配方（一行显示一个），点击表头可按属性排序，点击任意行查看单本成本明细</span>`;
+      }
+      const sorted=sortedCostRecipes();
+      const sortBtn=(key,label)=>`<button type="button" class="th-sort-btn${state.costListSort.sortKey===key?' on':''}" data-cost-sort="${key}">${label}${sortIndicatorHtml(state.costListSort,key)}</button>`;
+      const rowsHtml=sorted.map((recipe)=>{
         const active=compare?state.costSelectedKeys.has(recipe.key):recipe.key===state.selectedKey;
-        const handler=compare?`toggleCostVersion('${recipe.key}')`:`selectVersion('${recipe.key}')`;
-        return `<button type="button" class="${active?'active':''}" onclick="${handler}">${escapeHtml(costLabel(recipe))}</button>`;
+        const disabled=recipeDisabledFlag(recipe);
+        const simSales=simSalesPriceFor(recipe);
+        const hasManualSales=recipe.parent_code in state.simSalesPrices;
+        const margin=profitFor(recipe,recipe.current_total).margin;
+        const marginCls=margin==null||!Number.isFinite(Number(margin))?'muted':(margin<0?'td-neg':'td-pos');
+        const salesTitle=recipe.sales_price!=null?`系统销售价：${money(recipe.sales_price)}${recipe.sales_price_date?'（'+recipe.sales_price_date+'）':''}`:'无系统销售价记录';
+        const revTag=recipe.revision!=null?`<span class="tag hist-rev" style="margin-left:4px">R${escapeHtml(recipe.revision)}</span>`:'';
+        const histTag=recipe.history_status==='superseded'
+          ?'<span class="tag hist-superseded" style="margin-left:4px">已被替换</span>'
+          :(recipe.history_status==='missing'?'<span class="tag hist-missing" style="margin-left:4px">源端未见</span>':'');
+        const rowCls=compare?(active?'row-selected':'row-muted'):(active?'row-active':'');
+        const selector=compare
+          ?`<input type="checkbox" data-cost-select="1" data-key="${escapeHtml(recipe.key)}" ${active?'checked':''} aria-label="勾选对比配方"/>`
+          :`<input type="radio" name="costSingleSelect" data-cost-select="1" data-key="${escapeHtml(recipe.key)}" ${active?'checked':''} aria-label="选择核算配方"/>`;
+        return `<tr class="${rowCls}" data-cost-row="${escapeHtml(recipe.key)}">
+          <td class="center">${selector}</td>
+          <td>${escapeHtml(recipe.parent_code)}${revTag}</td>
+          <td class="recipe-name-cell" title="${escapeHtml(recipe.parent_name||recipe.parent_code)}">${escapeHtml(recipe.parent_name||'-')}</td>
+          <td class="recipe-ver-cell" title="${escapeHtml(recipe.version||'-')}">${escapeHtml(recipe.version||'-')}</td>
+          <td class="num">${(recipe.lines||[]).length}</td>
+          <td><span class="status-dot ${disabled?'':'on'}"></span>${disabled?'停用':'启用'}${histTag}</td>
+          <td class="num" title="${escapeHtml(salesTitle)}">${simSales==null?'<span class="muted">—</span>':`${money(simSales)}${hasManualSales?'<span class="tag manual">手填</span>':''}`}</td>
+          <td class="num">${moneyD(recipe.system_total)}</td>
+          <td class="num" style="font-weight:800;color:#d83b12">${moneyD(recipe.current_total)}</td>
+          <td class="num" style="color:#4b45bf">${moneyD(recipe.simulated_total)}</td>
+          <td class="num ${marginCls}">${CostCore.pct(margin)}</td>
+        </tr>`;
       }).join('');
+      versionTabs.innerHTML=`<table class="recipe-select-table cost-recipe-table">
+        <thead><tr>
+          <th class="center">${compare?'对比':'选择'}</th>
+          <th>${sortBtn('parent_code','父件编码')}</th>
+          <th>${sortBtn('parent_name','父件名称')}</th>
+          <th>${sortBtn('version','版本号')}</th>
+          <th class="num">${sortBtn('line_count','子件数')}</th>
+          <th>${sortBtn('disabled','状态')}</th>
+          <th class="num">${sortBtn('sales_price','销售价格')}</th>
+          <th class="num">${sortBtn('system_total','系统合价')}</th>
+          <th class="num">${sortBtn('current_total','当前成本合价')}</th>
+          <th class="num">${sortBtn('simulated_total','模拟合价')}</th>
+          <th class="num">${sortBtn('margin','当前毛利率')}</th>
+        </tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+      versionTabs.querySelectorAll('[data-cost-sort]').forEach((btn)=>{
+        btn.addEventListener('click',()=>{
+          const key=btn.dataset.costSort;
+          const descFirst=['line_count','sales_price','system_total','current_total','simulated_total','margin'].includes(key);
+          state.costListSort=nextListSortState(state.costListSort,key,descFirst);
+          saveCostListSort();
+          renderCost();
+        });
+      });
+      versionTabs.querySelectorAll('tr[data-cost-row]').forEach((tr)=>{
+        tr.addEventListener('click',(event)=>{
+          const key=tr.dataset.costRow;
+          if(event.target.closest('input[data-cost-select]'))return;
+          if(compare)toggleCostVersion(key);else selectVersion(key);
+        });
+      });
+      versionTabs.querySelectorAll('input[data-cost-select]').forEach((input)=>{
+        input.addEventListener('change',()=>{
+          const key=input.dataset.key;
+          if(compare)toggleCostVersion(key);else selectVersion(key);
+        });
+      });
       if(compare){renderCostCompare();return;}
       renderCostSingle();
     }
@@ -997,10 +1212,13 @@
       const costRows=costLines.map((line)=>{
         const code=line.child_code;
         const t=state.priceTimes[code];
-        const priceTooltip=(code in state.manualPrices)&&t?` data-tooltip="更新时间：${fmtPriceTime(t)}"`:'';
+        const meta=state.priceMeta[code];
+        const hasManual=(code in state.manualPrices);
+        const tipText=hasManual?formatManualTip(t,meta):'';
+        const priceTooltip=tipText?` data-tooltip="${escapeHtml(tipText)}"`:'';
         const sysDateTip=line.system_price_date?` data-tooltip="录入日期：${escapeHtml(String(line.system_price_date))}"`:'';
         const qd=qtyD(line.quantity),rd=ratioD(line.ratio),srd=ratioD(line.simulated_ratio);
-        return `<tr><td class="code">${escapeHtml(code)}</td><td class="text-left">${escapeHtml(line.child_name)}</td><td class="text-left spec-cell${line.spec?'':' muted'}" title="${escapeHtml(line.spec||'')}"><span>${line.spec?escapeHtml(line.spec):'—'}</span></td><td>${escapeHtml(line.unit||'')}</td><td class="num qty${qd===DASH?' muted':''}">${qd}</td><td class="num ratio-cell${rd===DASH?' muted':''}" style="--bar:${barPct(line.ratio,maxRatio)}%"><span class="ratio-value">${rd}</span></td><td class="num sys-price price-td${zc(line.system_price)}"><span class="price-cell"${sysDateTip}>${moneyD(line.system_price)}</span></td><td class="num sys-cost formula-end${zc(line.system_amount)}">${moneyD(line.system_amount)}</td><td class="price-td"><span class="price-cell"${priceTooltip}><input class="price-input" data-code="${escapeHtml(code)}" value="${inputValue(line.current_price||0)}" inputmode="decimal"/></span></td><td class="num cur-cost price-end${zc(line.current_amount)}">${moneyD(line.current_amount)}</td><td><input class="sim-qty-input" data-code="${escapeHtml(code)}" value="${inputValue(line.simulated_quantity??line.quantity??0)}" inputmode="decimal"/></td><td class="num ratio-cell ${srd===DASH?'muted':'sim-ratio'}" style="--bar:${barPct(line.simulated_ratio,maxSimRatio)}%"><span class="ratio-value">${srd}</span></td><td class="num sim-cost cost-end${zc(line.simulated_amount)}">${moneyD(line.simulated_amount)}</td><td class="center"><button class="reset-link" type="button" onclick="resetLine('${escapeHtml(code)}')">重置</button></td></tr>`;
+        return `<tr><td class="code">${escapeHtml(code)}</td><td class="text-left">${escapeHtml(line.child_name)}</td><td class="text-left spec-cell${line.spec?'':' muted'}" title="${escapeHtml(line.spec||'')}"><span>${line.spec?escapeHtml(line.spec):'—'}</span></td><td>${escapeHtml(line.unit||'')}</td><td class="num qty${qd===DASH?' muted':''}">${qd}</td><td class="num ratio-cell${rd===DASH?' muted':''}" style="--bar:${barPct(line.ratio,maxRatio)}%"><span class="ratio-value">${rd}</span></td><td class="num sys-price price-td${zc(line.system_price)}"><span class="price-cell"${sysDateTip}>${moneyD(line.system_price)}</span></td><td class="num sys-cost formula-end${zc(line.system_amount)}">${moneyD(line.system_amount)}</td><td class="price-td"><span class="price-cell"${priceTooltip}><input class="price-input${hasManual?' manual-applied':''}" data-code="${escapeHtml(code)}" value="${inputValue(line.current_price||0)}" inputmode="decimal"/></span></td><td class="num cur-cost price-end${zc(line.current_amount)}">${moneyD(line.current_amount)}</td><td><input class="sim-qty-input" data-code="${escapeHtml(code)}" value="${inputValue(line.simulated_quantity??line.quantity??0)}" inputmode="decimal"/></td><td class="num ratio-cell ${srd===DASH?'muted':'sim-ratio'}" style="--bar:${barPct(line.simulated_ratio,maxSimRatio)}%"><span class="ratio-value">${srd}</span></td><td class="num sim-cost cost-end${zc(line.simulated_amount)}">${moneyD(line.simulated_amount)}</td><td class="center"><button class="reset-link" type="button" onclick="resetLine('${escapeHtml(code)}')">重置</button></td></tr>`;
       }).join('');
       const costTotalRow=`<tr><td class="text-left sum-basic" colspan="4">汇总</td><td class="num sum-formula qty">${qtyD(costSum('quantity'))}</td><td class="num sum-formula">${ratioD(costSum('ratio'))}</td><td class="num sum-price">—</td><td class="num sum-cost sys-cost formula-end${zc(costSum('system_amount'))}">${moneyD(costSum('system_amount'))}</td><td class="num sum-price">—</td><td class="num sum-cost cur-cost price-end${zc(costSum('current_amount'))}">${moneyD(costSum('current_amount'))}</td><td class="num sum-sim">${qtyD(costSum('simulated_quantity'))}</td><td class="num sum-sim">${ratioD(costSum('simulated_ratio'))}</td><td class="num sum-cost sim-cost cost-end${zc(costSum('simulated_amount'))}">${moneyD(costSum('simulated_amount'))}</td><td class="center sum-op">—</td></tr>`;
       costBody.innerHTML=costRows;costFoot.innerHTML=costTotalRow;
@@ -1022,9 +1240,11 @@
       const sysSalesValue=(recipe.sales_price!=null&&recipe.sales_price!=='')?money(recipe.sales_price):DASH;
       const simSales=simSalesPriceFor(recipe);
       const simSalesTime=state.simSalesTimes[recipe.parent_code];
-      const simSalesTip=(recipe.parent_code in state.simSalesPrices)&&simSalesTime?` data-tooltip="更新时间：${fmtPriceTime(simSalesTime)}"`:'';
+      const simSalesTipText=(recipe.parent_code in state.simSalesPrices)?formatManualTip(simSalesTime,state.simSalesMeta[recipe.parent_code]):'';
+      const simSalesTip=simSalesTipText?` data-tooltip="${escapeHtml(simSalesTipText)}"`:'';
       const otherTime=state.otherCostTimes[recipe.key];
-      const otherTip=(recipe.key in state.otherCosts)&&otherTime?` data-tooltip="更新时间：${fmtPriceTime(otherTime)}"`:'';
+      const otherTipText=(recipe.key in state.otherCosts)?formatManualTip(otherTime,state.otherCostMeta[recipe.key]):'';
+      const otherTip=otherTipText?` data-tooltip="${escapeHtml(otherTipText)}"`:'';
       const metrics=COST_CALIBERS.map((caliber)=>profitFor(recipe,caliber.costOf(recipe)));
       const priceNote=simSales==null
         ?'<span class="card-note">填「模拟销售价格」后显示利润</span>'
@@ -1061,22 +1281,28 @@
         if(el)el.focus();
       }
     }
-    // 模拟销售价格：清空＝回到系统销售价格；等于系统值时也删掉覆盖（与「当下价格」同一套记忆语义）。
+    // 模拟销售价格：清空＝回到系统销售价格；手填数值均持久保留到服务端（即使恰好等于系统价也不自动抹掉）。
     function updateSimSalesPrice(recipe,value){
       const code=recipe.parent_code;
-      const system=(recipe.sales_price!=null&&recipe.sales_price!=='')?Number(recipe.sales_price):null;
-      if(value==null||(system!=null&&Number(value)===system)){
-        delete state.simSalesPrices[code];delete state.simSalesTimes[code];
+      if(value==null){
+        delete state.simSalesPrices[code];delete state.simSalesTimes[code];delete state.simSalesMeta[code];
+        persistManualPricePatches([{scope_type:'sales',scope_key:code,price:null}]);
       }else{
         state.simSalesPrices[code]=value;state.simSalesTimes[code]=Date.now();
+        persistManualPricePatches([{scope_type:'sales',scope_key:code,price:value}]);
       }
       saveSimSalesPrices();
     }
-    // 其他综合成本没有系统值，默认 0；填 0 就当没填过，删掉记忆。
+    // 其他综合成本没有系统值，默认 0；填 0 就当没填过，删掉记忆与服务端记录。
     function updateOtherCost(recipe,value){
       const key=recipe.key;
-      if(!value){delete state.otherCosts[key];delete state.otherCostTimes[key];}
-      else{state.otherCosts[key]=value;state.otherCostTimes[key]=Date.now();}
+      if(!value){
+        delete state.otherCosts[key];delete state.otherCostTimes[key];delete state.otherCostMeta[key];
+        persistManualPricePatches([{scope_type:'other_cost',scope_key:key,price:null}]);
+      }else{
+        state.otherCosts[key]=value;state.otherCostTimes[key]=Date.now();
+        persistManualPricePatches([{scope_type:'other_cost',scope_key:key,price:value}]);
+      }
       saveOtherCosts();
     }
     function applyMetricEdit(recipe,metric,raw){
@@ -1115,7 +1341,7 @@
       else if(mode==='enabled')state.costSelectedKeys=new Set(recipes.filter((item)=>!item.disabled||item.disabled==='0').map((item)=>item.key));
       renderCost();
     }
-    const selectedCostRecipes=()=>((state.cost&&state.cost.recipes)||[]).filter((item)=>state.costSelectedKeys.has(item.key));
+    const selectedCostRecipes=()=>sortedCostRecipes().filter((item)=>state.costSelectedKeys.has(item.key));
     function renderCostCompare(){
       costViewOptions.querySelectorAll('input[data-cost-view]').forEach((input)=>{input.checked=Boolean(state.costView[input.dataset.costView]);});
       const recipes=selectedCostRecipes();
@@ -1223,7 +1449,7 @@
         ];
         if(view.spec)values.push(row.spec?escapeHtml(row.spec):'—');
         values.push(escapeHtml(row.unit||''));
-        if(view.currentGroup)values.push(`<input class="price-input" data-code="${escapeHtml(row.child_code)}" value="${inputValue(anyLine.current_price||0)}" inputmode="decimal"/>`);
+        if(view.currentGroup)values.push(`<input class="price-input${(row.child_code in state.manualPrices)?' manual-applied':''}" data-code="${escapeHtml(row.child_code)}" value="${inputValue(anyLine.current_price||0)}" inputmode="decimal"/>`);
         const fixedTd=values.map((html,index)=>`<td class="fix-col ${fixed[index].cls}${index===lastFixed?' recipe-end':''}" style="left:${fixed[index].left}px">${html}</td>`).join('');
         const perRecipeTd=recipes.map((recipe,ri)=>groups.map((group,gi)=>cellsFor(row.cells[recipe.key],group,gi,ri)).join('')).join('');
         return `<tr>${fixedTd}${perRecipeTd}</tr>`;
@@ -1250,16 +1476,12 @@
       }
     }
     function selectVersion(key){state.selectedKey=key;renderCost();}
+    // 手动输入的当下价格永久保留（即使为 0 或与当前系统价碰巧相等），只有点击「重置」时才删除并恢复系统价。
     function updateManualPrice(code,value){
-      const line=selectedCostLine(code);
-      if(line&&Number(value)===Number(line.system_price||0)){
-        delete state.manualPrices[code];
-        delete state.priceTimes[code];
-      }else{
-        state.manualPrices[code]=value;
-        state.priceTimes[code]=Date.now();
-      }
+      state.manualPrices[code]=value;
+      state.priceTimes[code]=Date.now();
       saveManualPrices();
+      persistManualPricePatches([{scope_type:'material',scope_key:code,price:value}]);
     }
     function updateSimulatedQuantity(code,value){
       const line=selectedCostLine(code);
@@ -1287,7 +1509,7 @@
       const code=input.dataset.code;
       const value=Number(input.value);
       if(!Number.isFinite(value)||value<0){showError('价格必须是非负数字。');renderCost();return;}
-      if(value===Number(input.defaultValue)){if(next)next.focus();return;}
+      if(value===Number(input.defaultValue)&&!(code in state.manualPrices)){if(next)next.focus();return;}
       state.focusCode=next?next.dataset.code:'';
       updateManualPrice(code,value);
       recomputeAllCosts();renderCost();flashCostStatus('已更新 ✓');
@@ -1295,19 +1517,28 @@
     async function resetLine(code){
       delete state.manualPrices[code];
       delete state.priceTimes[code];
+      delete state.priceMeta[code];
       delete state.simulatedQuantities[code];
       saveManualPrices();
       saveSimulatedQuantities();
+      persistManualPricePatches([{scope_type:'material',scope_key:code,price:null}]);
       recomputeAllCosts();renderCost();
       showSuccess('该行模拟数量和当下价格已重置。');
     }
     // 重置范围跟着当前视图走：单本＝当前配方，对比＝所有勾选的配方。
     const costRecipesInScope=()=>state.costMode==='compare'?selectedCostRecipes():[selectedRecipe()].filter(Boolean);
     async function resetAllPrices(){
+      const patches=[];
+      const seen=new Set();
       for(const recipe of costRecipesInScope()){
-        for(const line of recipe.lines||[]){delete state.manualPrices[line.child_code];delete state.priceTimes[line.child_code];}
+        for(const line of recipe.lines||[]){
+          const code=line.child_code;
+          delete state.manualPrices[code];delete state.priceTimes[code];delete state.priceMeta[code];
+          if(!seen.has(code)){seen.add(code);patches.push({scope_type:'material',scope_key:code,price:null});}
+        }
       }
       saveManualPrices();
+      if(patches.length)persistManualPricePatches(patches);
       recomputeAllCosts();renderCost();
       showSuccess(state.costMode==='compare'?'所选配方的当下价格已重置为系统价格。':'当前配方当下价格已重置为系统价格。');
     }
@@ -1395,6 +1626,7 @@
     }
     async function downloadCostResult(){
       if(!state.queryScope.query){showError('请先查询配方。');return;}
+      if(document.activeElement&&document.activeElement.matches&&document.activeElement.matches('.price-input,.sim-qty-input,.metric-input,.cell-input'))document.activeElement.blur();
       const headers={'Content-Type':'application/json'};syncAuth();if(state.token)headers.Authorization=`Bearer ${state.token}`;
       const response=await fetch(`${API_BASE}/v1/recipes/cost/export`,{method:'POST',headers,body:JSON.stringify(costPayload())});
       if(!response.ok){let message=`HTTP ${response.status}`;try{const data=await response.json();message=data.detail||message;}catch{}throw new Error(message);}
@@ -1404,9 +1636,10 @@
     const ssoLogin=()=>{location.href=`${API_BASE}/v1/auth/oidc/login?rd=${encodeURIComponent(location.pathname+location.search)}`;};
     document.addEventListener('DOMContentLoaded',()=>{
       state.manualPrices=loadManualPrices();state.priceTimes=loadPriceTimes();state.simulatedQuantities=loadSimulatedQuantities();state.view=loadViewOptions();
-      state.simSalesPrices=loadJsonMap(SIM_SALES_KEY);state.simSalesTimes=loadJsonMap(SIM_SALES_TIME_KEY);state.otherCosts=loadJsonMap(OTHER_COST_KEY);state.otherCostTimes=loadJsonMap(OTHER_COST_TIME_KEY);state.costView=loadCostViewOptions();state.sort=loadSortOptions();state.colSort={...CompareCore.COL_SORT_DEFAULT,metric:loadColSortMetric()};state.costMode=localStorage.getItem(COST_MODE_KEY)==='compare'?'compare':'single';
+      state.simSalesPrices=loadJsonMap(SIM_SALES_KEY);state.simSalesTimes=loadJsonMap(SIM_SALES_TIME_KEY);state.otherCosts=loadJsonMap(OTHER_COST_KEY);state.otherCostTimes=loadJsonMap(OTHER_COST_TIME_KEY);state.costView=loadCostViewOptions();state.sort=loadSortOptions();state.colSort={...CompareCore.COL_SORT_DEFAULT,metric:loadColSortMetric()};state.versionListSort=loadVersionListSort();state.costListSort=loadCostListSort();state.costMode=localStorage.getItem(COST_MODE_KEY)==='compare'?'compare':'single';
       syncAuth();
       refreshCapabilities();
+      loadServerManualPrices();
       const linkParams=new URLSearchParams(location.search),linkedQuery=linkParams.get('q');
       if(linkedQuery)queryInput.value=linkedQuery;
       queryForm.onsubmit=(event)=>queryFormula(event).catch((error)=>showError(error.message));

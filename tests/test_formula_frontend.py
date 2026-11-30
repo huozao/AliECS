@@ -77,7 +77,8 @@ class FormulaFrontendTests(unittest.TestCase):
 
     def test_current_price_time_is_input_hover_tooltip(self) -> None:
         self.assertIn('class="price-cell"${priceTooltip}', self.html)
-        self.assertIn('data-tooltip="更新时间：${fmtPriceTime(t)}"', self.html)
+        self.assertIn("更新时间：${tStr}", self.html)
+        self.assertIn("formatManualTip(t,meta)", self.html)
         self.assertIn(".price-cell[data-tooltip]:hover::after", self.html)
 
     def test_bom_scope_defaults_to_default_bom_and_lists_all_versions_last(self) -> None:
@@ -297,13 +298,30 @@ class FormulaFrontendTests(unittest.TestCase):
         self.assertNotIn("application/vnd.ms-excel", self.bundle)
         self.assertNotIn("barBg", self.bundle)
 
-    def test_version_card_shows_parent_name_on_top_without_label(self) -> None:
-        self.assertIn('<div class="v-name" title="${escapeHtml(version.parentName)}">', self.html)
-        self.assertNotIn('<div class="m-key">父件名称</div>', self.html)
+    def test_version_list_renders_single_row_per_recipe_with_sortable_columns(self) -> None:
+        self.assertIn('<table class="recipe-select-table">', self.html)
+        self.assertIn("CompareCore.sortVersions(state.versions,state.versionListSort)", self.html)
+        for col in ("parentCode", "parentName", "version", "itemCount", "defaultBOM", "disabled"):
+            self.assertIn(f"sortBtn('{col}',", self.html)
+        self.assertNotIn("version-card", self.html)
 
-    def test_default_bom_tag_moved_into_status_row(self) -> None:
-        # 默认BOM no longer sits in the code line; it is appended to the 状态 row
-        self.assertIn("${disabled?'停用':'启用'}${version.defaultBOM==='1'?'<span class=\"tag default\" style=\"margin-left:6px\">默认BOM</span>':''}", self.html)
+    def test_default_bom_and_status_render_in_recipe_list_columns(self) -> None:
+        self.assertIn("${version.defaultBOM==='1'?'<span class=\"tag default\">默认BOM</span>':'<span class=\"muted\">—</span>'}", self.html)
+        self.assertIn("${disabled?'停用':'启用'}", self.html)
+
+    def test_cost_recipe_list_renders_sortable_attribute_columns(self) -> None:
+        self.assertIn('<table class="recipe-select-table cost-recipe-table">', self.html)
+        self.assertIn("CostCore.sortCostRecipes(", self.html)
+        for col in ("parent_code", "parent_name", "version", "line_count", "disabled", "sales_price", "system_total", "current_total", "simulated_total", "margin"):
+            self.assertIn(f"sortBtn('{col}',", self.html)
+
+    def test_manual_prices_persist_via_backend_and_keep_zero_or_system_equal_values(self) -> None:
+        self.assertIn("'/v1/recipes/manual-prices'", self.html)
+        self.assertIn("applyServerManualPrices(", self.html)
+        self.assertIn("persistManualPricePatches(", self.html)
+        # 不再在输入等于系统价或 0 时静默删除手填记录
+        fn = self.html[self.html.index("function updateManualPrice("):self.html.index("function updateSimulatedQuantity(")]
+        self.assertNotIn("delete state.manualPrices", fn)
 
     def test_compare_table_status_column_is_last_and_name_auto_width(self) -> None:
         head_status = self.html.index('<th class="col-status">状态</th>')
@@ -408,7 +426,7 @@ class FormulaFrontendTests(unittest.TestCase):
     def test_compare_mode_keeps_price_editable_but_simulated_quantity_readonly(self) -> None:
         # 模拟数量按子件编码全局存，各版本原数量不同，多列并排会自相矛盾，故对比模式只读
         matrix = self.html[self.html.index("function renderCostMatrix("):self.html.index("function selectVersion(")]
-        self.assertIn('class="price-input"', matrix)
+        self.assertIn('class="price-input', matrix)
         self.assertNotIn("sim-qty-input", matrix)
         self.assertIn("模拟数量」同样是全局值", self.html)
 

@@ -39,9 +39,16 @@
 ## 视图开关与列排序
 
 - 视图开关的默认值在 `compare-core.js` 的 `VIEW_DEFAULTS`，`loadViewOptions()` 会用它兜底老 localStorage，新增键无需迁移。
+- **配方选择列表**：查询后的对比配方选择（`#versionGrid`）与成本核算配方选择（`#versionTabs`）均采用一行一个配方的表格列表，表头支持按编码/名称/版本/子件数/状态（及成本核算下的售价/系统合价/当前成本合价/模拟合价/毛利率）升降序排序；对比排序纯函数在 `compare-core.js` 的 `sortVersions`，成本排序纯函数在 `cost-core.js` 的 `sortCostRecipes`。
 - **列序（哪本配方排在前面）的单一来源是页面的 `selectedVersions()`**，Excel 导出走 `buildComparePayload({colSort})`。任何地方绕过去自己排，表头和数据格就会错位。
 - 列排序以某一子件行为基准，按该行的比例或数量排；**不含该子件、或该口径为 0 的配方恒定压在最后**，升降序都不把它们翻上来（与行排序按比例的处理同判据）。
 - 换查询后要清掉 `colSort.itemCode`：那个子件在新配方里多半不存在，留着会让人以为排序坏了。
+
+## 价格兜底与手动价格持久化
+
+- **系统采购/销售价格**：后端 `price_lookup.py` 从 Postgres `tplus_latest_prices` 读取沉淀的全部历史最新含税单价，并与最新导出的 `purchase_price_*.xlsx` / `sales_price_*.xlsx` 按单据日期合并兜底。
+- **手动输入价格（当下价格 / 模拟销售价格 / 其他综合成本）**：通过 `GET/PUT /v1/recipes/manual-prices` 持久化到 Postgres `formula_manual_prices` 表（团队全局共享，`localStorage` 仅作本地缓冲），在 `/v1/recipes/cost` 与 `/v1/recipes/cost/export` 自动合并生效。
+- 手动输入的「当下价格」不再在数值恰好等于系统单价或为 `0` 时自动删除，只有显式点击「重置」时才从数据库清除并恢复系统单价。
 
 ## Excel 导出的列号
 

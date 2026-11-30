@@ -929,6 +929,23 @@ def _ratio_excluded(child_code: str, unit: str) -> bool:
     return child_code in SKIP_CHILD_CODES or unit not in MASS_UNITS
 
 
+def _safe_manual_prices(values: dict[str, float] | None) -> dict[str, float]:
+    result: dict[str, float] = {}
+    for key, value in (values or {}).items():
+        if value is None or value == "":
+            continue
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError):
+            continue
+        if numeric != numeric or numeric < 0:
+            continue
+        code = normalize_cell(key)
+        if code:
+            result[code] = numeric
+    return result
+
+
 def calculate_recipe_costs(
     result: RecipeQueryResult,
     manual_prices: dict[str, float] | None = None,
@@ -936,7 +953,7 @@ def calculate_recipe_costs(
     purchase_prices: dict[str, dict[str, object]] | None = None,
     sales_prices: dict[str, dict[str, object]] | None = None,
 ) -> list[dict[str, object]]:
-    manual_prices = {normalize_cell(key): float(value) for key, value in (manual_prices or {}).items()}
+    manual_prices = _safe_manual_prices(manual_prices)
     simulated_quantities = _normalized_float_mapping(simulated_quantities)
     # 子件编码 -> 最新采购价 / 父件成品编码 -> 最新销售价（含税单价 + 单据日期）
     purchase_prices = {normalize_cell(key): value for key, value in (purchase_prices or {}).items()}

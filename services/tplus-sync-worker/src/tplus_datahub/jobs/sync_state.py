@@ -6,6 +6,7 @@ import os
 from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -1345,6 +1346,244 @@ def persist_inventory_records(fetched_rows: list[Any], *, mode: str) -> None:
             conn.commit()
     except Exception as exc:  # noqa: BLE001 - 落库失败不拖垮全量同步
         print(f"[tplus] 存货主数据落库失败（跳过，导出照常）：{exc}")
+
+
+_VALID_PRICE_TYPES = {"purchase", "sales"}
+
+
+def _parse_voucher_date(value: Any) -> date | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if not text:
+        return None
+    candidate = text[:10].replace("/", "-")
+    try:
+        return date.fromisoformat(candidate)
+    except ValueError:
+        return None
+
+
+def _optional_decimal(value: Any) -> Decimal | None:
+    if value in (None, ""):
+        return None
+    try:
+        dec = Decimal(str(value).strip().replace(",", ""))
+    except Exception:
+        return None
+    if dec.is_nan() or dec.is_infinite():
+        return None
+    return dec
+
+
+def _normalize_price_rows(price_type: str, rows: list[Any]) -> list[dict[str, Any]]:
+    if price_type not in _VALID_PRICE_TYPES:
+        raise ValueError(f"unsupported price_type: {price_type}")
+    normalized: list[dict[str, Any]] = []
+    seen_counts: dict[str, int] = {}
+    for row in rows or []:
+        if not isinstance(row, Mapping):
+            continue
+        item_code = _text(row.get("存货编码") or row.get("inventoryCode") or row.get("item_code"))
+        if not item_code:
+            continue
+        item_name = _text(row.get("存货") or row.get("inventoryName") or row.get("item_name"))
+        spec = _text(row.get("规格型号") or row.get("specification"))
+        unit_name = _text(row.get("计量单位") or row.get("unit1Name") or row.get("unit_name"))
+        voucher_date = _parse_voucher_date(row.get("单据日期") or row.get("voucherdate") or row.get("voucher_date"))
+        voucher_code = _text(
+            row.get("单据编号")
+            or row.get("PurchaseArrivalDTOCode")
+            or row.get("saleDeliveryCode")
+            or row.get("voucher_code")
+        )
+        partner_code = _text(row.get("供应商编码") or row.get("partnerCode") or row.get("partner_code"))
+        partner_name = _text(row.get("供应商") or row.get("客户") or row.get("partnerName") or row.get("partner_name"))
+        tax_price = _optional_decimal(row.get("含税单价") if "含税单价" in row else row.get("origTaxPrice"))
+        unit_price = _optional_decimal(row.get("单价") if "单价" in row else row.get("origDiscountPrice"))
+        quantity = _optional_decimal(row.get("数量") if "数量" in row else row.get("quantity"))
+
+        base_identity = {
+            "price_type": price_type,
+            "voucher_code": voucher_code,
+            "voucher_date": voucher_date.isoformat() if voucher_date else "",
+            "item_code": item_code,
+            "partner_code": partner_code,
+            "partner_name": partner_name,
+            "quantity": str(quantity.normalize()) if quantity is not None else "",
+            "tax_price": str(tax_price.normalize()) if tax_price is not None else "",
+        }
+        base_hash = _stable_hash(base_identity)
+        occ = seen_counts.get(base_hash, 0) + 1
+        seen_counts[base_hash] = occ
+        record_key = f"{base_hash}:{occ}" if voucher_code else _stable_hash({"row": _json_safe(dict(row)), "occ": occ})
+
+        normalized.append(
+            {
+                "price_type": price_type,
+                "record_key": record_key,
+                "item_code": item_code,
+                "item_name": item_name,
+                "specification": spec,
+                "unit_name": unit_name,
+                "voucher_date": voucher_date,
+                "voucher_code": voucher_code,
+                "partner_code": partner_code,
+                "partner_name": partner_name,
+                "tax_price": tax_price,
+                "price": unit_price,
+                "quantity": quantity,
+                "raw_json": _json_safe(dict(row)),
+            }
+        )
+    return normalized
+
+
+def upsert_price_records(cur: Any, price_type: str, rows: list[Any]) -> dict[str, int]:
+    """把采购/销售价格明细增量沉淀到 tplus_price_history，并用有效含税单价(>0)更新 tplus_latest_prices 兜底表。"""
+    normalized = _normalize_price_rows(price_type, rows)
+    if not normalized:
+        return {"history_upserted": 0, "latest_upserted": 0}
+
+    latest_by_item: dict[str, tuple[tuple[date, int], dict[str, Any]]] = {}
+    for index, rec in enumerate(normalized):
+        cur.execute(
+            """
+            INSERT INTO tplus_price_history (
+                price_type, record_key, item_code, item_name, specification, unit_name,
+                voucher_date, voucher_code, partner_code, partner_name,
+                tax_price, price, quantity, raw_json, first_seen_at, last_seen_at
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s, %s, %s, NOW(), NOW()
+            )
+            ON CONFLICT (price_type, record_key) DO UPDATE
+            SET item_name = EXCLUDED.item_name,
+                specification = EXCLUDED.specification,
+                unit_name = EXCLUDED.unit_name,
+                voucher_date = EXCLUDED.voucher_date,
+                voucher_code = EXCLUDED.voucher_code,
+                partner_code = EXCLUDED.partner_code,
+                partner_name = EXCLUDED.partner_name,
+                tax_price = EXCLUDED.tax_price,
+                price = EXCLUDED.price,
+                quantity = EXCLUDED.quantity,
+                raw_json = EXCLUDED.raw_json,
+                last_seen_at = NOW()
+            RETURNING id
+            """,
+            (
+                rec["price_type"],
+                rec["record_key"],
+                rec["item_code"],
+                rec["item_name"],
+                rec["specification"],
+                rec["unit_name"],
+                rec["voucher_date"],
+                rec["voucher_code"],
+                rec["partner_code"],
+                rec["partner_name"],
+                rec["tax_price"],
+                rec["price"],
+                rec["quantity"],
+                Jsonb(rec["raw_json"]),
+            ),
+        )
+        fetched = cur.fetchone()
+        history_id = int(fetched[0]) if fetched and fetched[0] is not None else None
+        tax_price = rec["tax_price"]
+        if tax_price is not None and tax_price > 0:
+            rank = (rec["voucher_date"] or date.min, index)
+            prev = latest_by_item.get(rec["item_code"])
+            if prev is None or rank >= prev[0]:
+                candidate = dict(rec)
+                candidate["history_id"] = history_id
+                latest_by_item[rec["item_code"]] = (rank, candidate)
+
+    for _rank, rec in latest_by_item.values():
+        cur.execute(
+            """
+            INSERT INTO tplus_latest_prices (
+                price_type, item_code, item_name, specification, unit_name,
+                latest_price, price_date, voucher_code, partner_name, history_id, updated_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+            ON CONFLICT (price_type, item_code) DO UPDATE
+            SET item_name = EXCLUDED.item_name,
+                specification = EXCLUDED.specification,
+                unit_name = EXCLUDED.unit_name,
+                latest_price = EXCLUDED.latest_price,
+                price_date = EXCLUDED.price_date,
+                voucher_code = EXCLUDED.voucher_code,
+                partner_name = EXCLUDED.partner_name,
+                history_id = EXCLUDED.history_id,
+                updated_at = NOW()
+            WHERE (
+                EXCLUDED.price_date IS NOT NULL
+                AND (tplus_latest_prices.price_date IS NULL OR EXCLUDED.price_date >= tplus_latest_prices.price_date)
+            ) OR (
+                EXCLUDED.price_date IS NULL AND tplus_latest_prices.price_date IS NULL
+            )
+            """,
+            (
+                rec["price_type"],
+                rec["item_code"],
+                rec["item_name"],
+                rec["specification"],
+                rec["unit_name"],
+                rec["tax_price"],
+                rec["voucher_date"],
+                rec["voucher_code"],
+                rec["partner_name"],
+                rec["history_id"],
+            ),
+        )
+
+    return {"history_upserted": len(normalized), "latest_upserted": len(latest_by_item)}
+
+
+def fetch_latest_price_date(price_type: str) -> date | None:
+    """读取库内已沉淀价格历史的最大单据日期，用于增量同步起始日期计算；无 DB 或空表时返回 None。"""
+    if price_type not in _VALID_PRICE_TYPES or psycopg is None:
+        return None
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        return None
+    try:
+        with closing(psycopg.connect(database_url, connect_timeout=3)) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT MAX(voucher_date) FROM tplus_price_history WHERE price_type = %s",
+                    (price_type,),
+                )
+                row = cur.fetchone()
+                if row and row[0] is not None:
+                    return row[0].date() if isinstance(row[0], datetime) else row[0]
+    except Exception:
+        return None
+    return None
+
+
+def persist_price_records(price_type: str, fetched_rows: list[Any]) -> dict[str, int]:
+    """把采购/销售价格同步结果双写入历史表与最新兜底表；失败仅打印警告，不阻断导出与主同步。"""
+    if price_type not in _VALID_PRICE_TYPES or psycopg is None:
+        return {"history_upserted": 0, "latest_upserted": 0}
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        return {"history_upserted": 0, "latest_upserted": 0}
+    try:
+        with closing(psycopg.connect(database_url, connect_timeout=3)) as conn:
+            with conn.cursor() as cur:
+                stats = upsert_price_records(cur, price_type, fetched_rows)
+            conn.commit()
+            return stats
+    except Exception as exc:  # noqa: BLE001 - 落库失败不拖垮同步
+        print(f"[tplus] 价格历史落库失败（{price_type}，跳过，导出照常）：{exc}")
+        return {"history_upserted": 0, "latest_upserted": 0}
 
 
 if __name__ == "__main__":

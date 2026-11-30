@@ -6,7 +6,7 @@ from tplus_datahub.core.exceptions import ChanjetAPIError, TPlusDataHubError
 from tplus_datahub.core.logger import get_logger
 from tplus_datahub.core.utils import now_timestamp, text_preview
 from tplus_datahub.jobs import sync_job_platform
-from tplus_datahub.jobs.sync_state import persist_inventory_records, upsert_and_snapshot_full_bom
+from tplus_datahub.jobs.sync_state import persist_inventory_records, persist_price_records, upsert_and_snapshot_full_bom
 from tplus_datahub.modules.base_archive.export_base_archive import export_base_archive
 from tplus_datahub.modules.base_archive.sync_base_archive import sync_base_archive
 from tplus_datahub.modules.bom.export_bom import export_bom
@@ -282,12 +282,14 @@ def run(*, trigger: str = "manual", platform: Any | None = None) -> SyncAllResul
         module_items["purchase_price"] = len(purchase_price_rows)
         purchase_price_path = export_purchase_price(purchase_price_rows, settings=settings, timestamp=timestamp)
         record_export(purchase_price_path); logger.info("purchase_price Excel exported: %s", purchase_price_path)
+        persist_price_records("purchase", purchase_price_rows)
 
     def _sales_price():
         sales_price_rows = sync_sales_price(settings=settings, timestamp=timestamp)
         module_items["sales_price"] = len(sales_price_rows)
         sales_price_path = export_sales_price(sales_price_rows, settings=settings, timestamp=timestamp)
         record_export(sales_price_path); logger.info("sales_price Excel exported: %s", sales_price_path)
+        persist_price_records("sales", sales_price_rows)
 
     stage("bom", _bom)
     stage("inventory", _inventory)

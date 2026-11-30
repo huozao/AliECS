@@ -41,6 +41,9 @@ Added 2026-08-24. Finding "which formulas use this raw material" is a two-step f
 - `child_match="all"` requires a single formula version (or historical revision) to contain every selected child. Interchangeable materials never co-occur, so `all` returns nothing for same-family selections; see the runbook.
 - `RecipeCostRequest` extends `RecipeQueryRequest`, so `/v1/recipes/cost` and `/v1/recipes/cost/export` follow the same reverse-lookup and history scope (`include_history`, `history_ids`) automatically. Historical cost is calculated against current latest purchase/sales prices for structural reference. The deferred download context (`_RECIPE_QUERY_CONTEXT` + `{file_id}.meta.json`) stores `child_codes`, `child_match`, `include_history`, `history_ids`, and the owner identity so deferred workbook generation remains stable even if a new T+ sync runs after the query.
 
+- `POST /v1/recipes/cost` and `POST /v1/recipes/cost/export` evaluate recipe costs using `tplus_latest_prices` merged with the latest price export Excel workbooks, plus team-shared manual overrides stored in `formula_manual_prices`.
+- `GET /v1/recipes/manual-prices` and `PUT /v1/recipes/manual-prices` read and persist team-shared manual prices (`material`, `sales`, `other_cost`), requiring `formula.cost.calculate`.
+
 ## Manual BOM Sync
 
 - The homepage `手动同步配方` button calls `POST /v1/recipes/sync-bom`.

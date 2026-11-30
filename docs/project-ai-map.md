@@ -10,7 +10,7 @@ FastAPI 总后端。`app/main.py` 只做装配，业务在 `app/core.py` + `app/
 
 | router | 功能 |
 |---|---|
-| `recipes.py` | formula 配方查询、按子件反查、成本核算（坑见 `docs/runbooks/formula.md`） |
+| `recipes.py` | formula 配方查询、按子件反查、成本核算、团队共享手动价格 `/v1/recipes/manual-prices`（坑见 `docs/runbooks/formula.md`） |
 | `formula_colors.py` | 标准型号色彩空间只读数据（企微「标准型号0117」+ T+ 当前有效 BOM 父件名称） |
 | `exports.py` | 对比表导出（真 xlsx，`compare_export.py`）以及 `/v1/inventory/current-stock` 现存量查询（对接最新 `current_stock_*.xlsx`，支持 raw/finished 范围、仓库过滤、模糊搜索） |
 | `tplus_bom.py` | BOM builder（写回 T+ 经独立 write-worker） |
@@ -144,7 +144,7 @@ MCP 编程路线；OAuth 与执行器入口分别见 [mcp-coding-server](../serv
 迁移 SQL。写成幂等；`0061_txecs_traffic_notify.sql` 为 txecs 流量看护注册独立通知来源并
 复用 txecs-disk 的飞书目标路由（不复制明文 token）；`0062_market_review_projection_write_amplification.sql`
 将市场观察当前投影改为每个包内键只写一次，保留原始观察历史。`0064_notify_decisions.sql`
-新增决策按钮三表（决策、令牌、选择事件）。数据库操作与授权、备份及回读见 [deploy](runbooks/deploy.md)。
+新增决策按钮三表（决策、令牌、选择事件）。`0070_tplus_price_tables.sql` 新增采购/销售价格历史流水表 `tplus_price_history`、最新兜底价表 `tplus_latest_prices` 与配方共享手动价表 `formula_manual_prices`。数据库操作与授权、备份及回读见 [deploy](runbooks/deploy.md)。
 
 ## local
 

@@ -5,9 +5,9 @@
 ```
 畅捷通 T+ OpenAPI
   → tplus-sync-worker（txecs 容器 business-cn-tplus-sync-worker-1，只读拉取）
-  → Postgres（tplus_bom_records 等，last_seen_at + missing_since 删除追踪）
-  → backend-api assemble（WHERE missing_since IS NULL）
-  → /formula/ 配方查询、/tplus-sync/ 时间线页
+  → Postgres（tplus_bom_records / tplus_price_history + tplus_latest_prices 等）
+  → backend-api assemble（WHERE missing_since IS NULL；价格优先读 tplus_latest_prices 并合并最新 Excel）
+  → /formula/ 配方查询与成本核算、/tplus-sync/ 时间线页
 写回方向（BOM builder）：
   backend-api → business-cn-tplus-write-worker-1（独立写消费者）→ T+
 ```

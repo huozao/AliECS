@@ -200,6 +200,31 @@ check('history_revisions_use_stable_history_id_and_keep_active_default_as_base',
   assert.deepStrictEqual(payload.versions.map((v) => v.revision), [1, 2]);
 });
 
+check('sort_versions_by_attributes', () => {
+  const versions = [
+    { key: 'B', parentCode: 'P02', parentName: '乙', version: 'V2', defaultBOM: '0', disabled: '1', rows: [1] },
+    { key: 'A', parentCode: 'P01', parentName: '甲', version: 'V1', defaultBOM: '1', disabled: '0', rows: [1, 2, 3] },
+  ];
+  assert.deepStrictEqual(CompareCore.sortVersions(versions, { sortKey: 'parentCode', sortDir: 'asc' }).map((v) => v.key), ['A', 'B']);
+  assert.deepStrictEqual(CompareCore.sortVersions(versions, { sortKey: 'itemCount', sortDir: 'desc' }).map((v) => v.key), ['A', 'B']);
+  assert.deepStrictEqual(CompareCore.sortVersions(versions, { sortKey: 'itemCount', sortDir: 'asc' }).map((v) => v.key), ['B', 'A']);
+  assert.deepStrictEqual(CompareCore.sortVersions(versions, { sortKey: 'disabled', sortDir: 'asc' }).map((v) => v.key), ['A', 'B']);
+});
+
+check('sort_cost_recipes_parks_missing_sales_and_margin_last', () => {
+  const recipes = [
+    { key: 'R1', parent_code: 'P01', version: 'V1', current_total: 12, sales_price: 20, lines: [1] },
+    { key: 'R2', parent_code: 'P02', version: 'V1', current_total: 10, sales_price: null, lines: [1, 2] },
+    { key: 'R3', parent_code: 'P03', version: 'V1', current_total: 15, sales_price: 18, lines: [1, 2, 3] },
+  ];
+  const byCostAsc = CostCore.sortCostRecipes(recipes, { sortKey: 'current_total', sortDir: 'asc' }).map((r) => r.key);
+  assert.deepStrictEqual(byCostAsc, ['R2', 'R1', 'R3']);
+  const bySalesAsc = CostCore.sortCostRecipes(recipes, { sortKey: 'sales_price', sortDir: 'asc' }).map((r) => r.key);
+  const bySalesDesc = CostCore.sortCostRecipes(recipes, { sortKey: 'sales_price', sortDir: 'desc' }).map((r) => r.key);
+  assert.deepStrictEqual(bySalesAsc, ['R3', 'R1', 'R2']);
+  assert.deepStrictEqual(bySalesDesc, ['R1', 'R3', 'R2']);
+});
+
 console.log(JSON.stringify(out));
 """
 
@@ -217,7 +242,7 @@ class FormulaCoreJsTests(unittest.TestCase):
         )
         self.assertEqual(0, result.returncode, msg=result.stderr[-2000:])
         passed = json.loads(result.stdout.strip().splitlines()[-1])
-        self.assertEqual(18, len(passed), msg=f"实际通过：{passed}")
+        self.assertEqual(20, len(passed), msg=f"实际通过：{passed}")
 
 
 if __name__ == "__main__":

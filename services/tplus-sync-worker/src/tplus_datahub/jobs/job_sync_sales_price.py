@@ -4,6 +4,7 @@ from config.settings import ConfigError, load_settings
 from tplus_datahub.core.exceptions import ChanjetAPIError, TPlusDataHubError
 from tplus_datahub.core.logger import get_logger
 from tplus_datahub.core.utils import now_timestamp, text_preview
+from tplus_datahub.jobs.sync_state import persist_price_records
 from tplus_datahub.modules.sales_price.export_sales_price import export_sales_price
 from tplus_datahub.modules.sales_price.sync_sales_price import sync_sales_price
 
@@ -15,6 +16,7 @@ def main() -> int:
         settings = load_settings()
         rows = sync_sales_price(settings=settings, timestamp=timestamp)
         excel_path = export_sales_price(rows, settings=settings, timestamp=timestamp)
+        persist_price_records("sales", rows)
         logger.info("Sales price Excel exported: %s", excel_path)
         return 0
     except ConfigError as exc:

@@ -103,6 +103,30 @@ class PriceLookupTests(_BackendTestBase):
         self.assertEqual({}, latest_purchase_prices(export_dir=self.dir / "nope"))
         self.assertEqual({}, latest_sales_prices(export_dir=self.dir))  # dir exists, no file
 
+    def test_db_fallback_merges_historical_prices_with_newer_incremental_excel(self) -> None:
+        from unittest.mock import patch
+        from app.recipes import price_lookup
+
+        self._write(
+            [
+                {"存货编码": "RM-001", "单据日期": "2026-11-28", "含税单价": 15.0},
+                {"存货编码": "RM-003", "单据日期": "2026-11-25", "含税单价": 9.5},
+            ],
+            "purchase_price_20261129_020000.xlsx",
+        )
+        db_rows = {
+            "RM-001": {"price": 12.0, "date": "2026-10-01"},  # Excel 有更新日期 -> 被覆盖
+            "RM-002": {"price": 7.8, "date": "2026-04-15"},   # 仅存在于历史 DB -> 兜底保留
+        }
+        with patch.object(price_lookup, "_read_db_latest_prices", return_value=db_rows):
+            prices = price_lookup.latest_purchase_prices(export_dir=self.dir, use_db=True)
+
+        self.assertEqual(15.0, prices["RM-001"]["price"])
+        self.assertEqual("2026-11-28", prices["RM-001"]["date"])
+        self.assertEqual(7.8, prices["RM-002"]["price"])
+        self.assertEqual("2026-04-15", prices["RM-002"]["date"])
+        self.assertEqual(9.5, prices["RM-003"]["price"])
+
 
 class RecipeCostPriceInjectionTests(_BackendTestBase):
     def _make_result(self):

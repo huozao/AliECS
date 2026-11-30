@@ -65,8 +65,18 @@ class ChildSearchRequest(BaseModel):
 
 
 class RecipeCostRequest(RecipeQueryRequest):
-    manual_prices: dict[str, float] = Field(default_factory=dict)
+    manual_prices: dict[str, float | None] = Field(default_factory=dict)
     simulated_quantities: dict[str, float] = Field(default_factory=dict)
+
+
+class ManualPricePatchItem(BaseModel):
+    scope_type: str = Field(pattern="^(material|sales|other_cost)$")
+    scope_key: str = Field(min_length=1, max_length=200)
+    price: float | None = Field(default=None, ge=0)
+
+
+class ManualPricesPatchRequest(BaseModel):
+    items: list[ManualPricePatchItem] = Field(default_factory=list, max_length=2000)
 
 
 class CompareCell(BaseModel):
@@ -518,6 +528,118 @@ def _recipe_price_maps() -> tuple[dict[str, dict[str, object]], dict[str, dict[s
         return {}, {}
 
 
+def _empty_manual_price_store() -> dict[str, dict[str, dict[str, object]]]:
+    return {"material": {}, "sales": {}, "other_cost": {}}
+
+
+def _load_db_manual_prices() -> dict[str, dict[str, dict[str, object]]]:
+    """从 Postgres 读取团队共享的手动价格；未配置 DATABASE_URL 或缺表时优雅降级为空。"""
+    store = _empty_manual_price_store()
+    if not os.getenv("DATABASE_URL", "").strip():
+        return store
+    try:
+        with closing(_conn()) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT scope_type, scope_key, price, updated_by, updated_at
+                    FROM formula_manual_prices
+                    """
+                )
+                rows = cur.fetchall()
+    except Exception:
+        return store
+    for scope_type, scope_key, price, updated_by, updated_at in rows:
+        if scope_type not in store or not scope_key or price is None:
+            continue
+        store[scope_type][str(scope_key)] = {
+            "price": float(price),
+            "updated_by": str(updated_by or ""),
+            "updated_at": updated_at.isoformat() if updated_at else "",
+        }
+    return store
+
+
+def _save_db_manual_prices(items: list[ManualPricePatchItem], *, updated_by: str) -> int:
+    if not items or not os.getenv("DATABASE_URL", "").strip():
+        return 0
+    changed = 0
+    with closing(_conn()) as conn:
+        with conn.cursor() as cur:
+            for item in items:
+                key = item.scope_key.strip()
+                if not key:
+                    continue
+                if item.price is None:
+                    cur.execute(
+                        "DELETE FROM formula_manual_prices WHERE scope_type = %s AND scope_key = %s",
+                        (item.scope_type, key),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        INSERT INTO formula_manual_prices (scope_type, scope_key, price, updated_by, updated_at)
+                        VALUES (%s, %s, %s, %s, NOW())
+                        ON CONFLICT (scope_type, scope_key) DO UPDATE
+                        SET price = EXCLUDED.price,
+                            updated_by = EXCLUDED.updated_by,
+                            updated_at = NOW()
+                        """,
+                        (item.scope_type, key, float(item.price), updated_by),
+                    )
+                changed += 1
+        conn.commit()
+    return changed
+
+
+def _merged_manual_material_prices(
+    db_store: dict[str, dict[str, dict[str, object]]],
+    request_prices: dict[str, float | None],
+) -> dict[str, float]:
+    merged: dict[str, float] = {
+        key: float(meta["price"])
+        for key, meta in (db_store.get("material") or {}).items()
+        if meta.get("price") is not None
+    }
+    for key, value in (request_prices or {}).items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = float(value)
+    return merged
+
+
+@router.get("/v1/recipes/manual-prices")
+def get_recipe_manual_prices(user: dict[str, Any] = Depends(require_login)) -> dict[str, Any]:
+    _require_live_permission("formula.cost.calculate", user)
+    return {"manual_prices_store": _load_db_manual_prices()}
+
+
+@router.put("/v1/recipes/manual-prices")
+def put_recipe_manual_prices(
+    request: Request,
+    body: ManualPricesPatchRequest,
+    user: dict[str, Any] = Depends(require_login),
+) -> dict[str, Any]:
+    live_user = _require_live_permission("formula.cost.calculate", user)
+    actor = str(live_user.get("username") or live_user.get("sub") or "")
+    try:
+        updated = _save_db_manual_prices(body.items, updated_by=actor)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"手动价格保存失败：{type(exc).__name__}") from exc
+    write_business_audit(
+        user=live_user,
+        request=request,
+        action="formula.cost.manual_prices.update",
+        resource_type="formula",
+        result_count=updated,
+        detail={"scopes": sorted({item.scope_type for item in body.items})},
+    )
+    return {"updated": updated, "manual_prices_store": _load_db_manual_prices()}
+
+
 @router.post("/v1/recipes/cost")
 def recipe_cost(request: Request, body: RecipeCostRequest, user: dict[str, Any] = Depends(require_login)) -> dict[str, Any]:
     live_user = _require_live_permission("formula.cost.calculate", user)
@@ -533,9 +655,11 @@ def recipe_cost(request: Request, body: RecipeCostRequest, user: dict[str, Any] 
         source_path = _optional_recipe_source(allow_missing_when_history=use_history)
         result = _query_for(body, source_path)
         purchase_prices, sales_prices = _recipe_price_maps()
+        db_manual = _load_db_manual_prices()
+        merged_manual = _merged_manual_material_prices(db_manual, body.manual_prices)
         recipes = calculate_recipe_costs(
             result,
-            manual_prices=body.manual_prices,
+            manual_prices=merged_manual,
             simulated_quantities=body.simulated_quantities,
             purchase_prices=purchase_prices,
             sales_prices=sales_prices,
@@ -557,15 +681,16 @@ def recipe_cost(request: Request, body: RecipeCostRequest, user: dict[str, Any] 
         "include_history": use_history,
         "history_ids": frozen_history_ids,
         "cost_price_basis": "current_latest",
-        "manual_price_count": len(body.manual_prices),
+        "manual_price_count": len(merged_manual),
         "simulated_quantity_count": len(body.simulated_quantities),
+        "manual_prices_store": db_manual,
         "recipes": recipes,
     }
     write_business_audit(
         user=live_user, request=request, action="formula.cost.calculate", resource_type="formula",
         query={"query": body.query, "default_bom": body.default_bom, "include_disabled": body.include_disabled,
                "include_history": use_history, "history_ids": frozen_history_ids},
-        result_count=len(recipes), detail={"manual_price_count": len(body.manual_prices), "simulated_quantity_count": len(body.simulated_quantities)},
+        result_count=len(recipes), detail={"manual_price_count": len(merged_manual), "simulated_quantity_count": len(body.simulated_quantities)},
     )
     return response
 
@@ -585,9 +710,11 @@ def recipe_cost_export(request: Request, body: RecipeCostRequest, user: dict[str
         source_path = _optional_recipe_source(allow_missing_when_history=use_history)
         result = _query_for(body, source_path)
         purchase_prices, sales_prices = _recipe_price_maps()
+        db_manual = _load_db_manual_prices()
+        merged_manual = _merged_manual_material_prices(db_manual, body.manual_prices)
         recipes = calculate_recipe_costs(
             result,
-            manual_prices=body.manual_prices,
+            manual_prices=merged_manual,
             simulated_quantities=body.simulated_quantities,
             purchase_prices=purchase_prices,
             sales_prices=sales_prices,

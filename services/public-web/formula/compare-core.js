@@ -310,6 +310,29 @@
     return valued.concat(blank);
   }
 
+  const VERSION_SORT_DEFAULT = { sortKey: 'default', sortDir: 'asc' };
+  function sortVersions(versions, args) {
+    const options = args || {};
+    const key = options.sortKey || 'default';
+    const list = Array.isArray(versions) ? versions.slice() : [];
+    if (key === 'default' || !key) return list;
+    const desc = options.sortDir === 'desc';
+    const cmpText = (a, b) => String(a || '').localeCompare(String(b || ''), 'zh-CN');
+    const byCodeVer = (a, b) => cmpText(a.parentCode, b.parentCode) || cmpText(a.version, b.version);
+    list.sort((a, b) => {
+      let diff = 0;
+      if (key === 'parentCode') diff = cmpText(a.parentCode, b.parentCode) || cmpText(a.version, b.version);
+      else if (key === 'parentName') diff = cmpText(a.parentName, b.parentName) || byCodeVer(a, b);
+      else if (key === 'version') diff = cmpText(a.version, b.version) || cmpText(a.parentCode, b.parentCode);
+      else if (key === 'itemCount') diff = ((a.rows ? a.rows.length : 0) - (b.rows ? b.rows.length : 0)) || byCodeVer(a, b);
+      else if (key === 'defaultBOM') diff = ((a.defaultBOM === '1' ? 1 : 0) - (b.defaultBOM === '1' ? 1 : 0)) || byCodeVer(a, b);
+      else if (key === 'disabled') diff = ((rowDisabled(a) ? 1 : 0) - (rowDisabled(b) ? 1 : 0)) || byCodeVer(a, b);
+      else diff = byCodeVer(a, b);
+      return desc ? -diff : diff;
+    });
+    return list;
+  }
+
   function applyQuickSelect(sel, quickMode) {
     const all = sel.versions.map((version) => version.key);
     if (quickMode === 'all') sel.selectedKeys = new Set(all);
@@ -387,6 +410,7 @@
     statusText, statusClass, EXPORT_ST_ORDER, FILTER_LABELS, passCompareFilter, VIEW_DEFAULTS,
     SORT_KEYS, SORT_DEFAULT, sortCompareRows, targetRatioGetter,
     COL_SORT_DEFAULT, sortCompareColumns,
+    VERSION_SORT_DEFAULT, sortVersions,
     applyQuickSelect, buildComparePayload,
   };
 }));
