@@ -1,17 +1,23 @@
-"""最新采购/销售价格查找：读取 tplus-sync-worker 导出的价格 Excel，
-为成本核算提供「某存货编码的最新含税单价 + 单据日期」。
-
-数据源与 BOM 输入同目录（/app/tplus-output/excel，共享卷），由 release 同步产出
-purchase_price_*.xlsx / sales_price_*.xlsx。找不到文件/列时优雅降级为空。
+"""最新采购/销售价格查找：
+1. 优先从 Postgres 兜底表 tplus_latest_prices 读取沉淀下来的全量历史最新含税单价；
+2. 同时读取共享卷（/app/tplus-output/excel）最新导出的 purchase_price_*.xlsx / sales_price_*.xlsx；
+3. 按单据日期取较新者合并兜底，避免增量同步窗口缩小或单次缺失导致老物料无价格。
 """
 from __future__ import annotations
 
 import hashlib
 import os
 import threading
+from contextlib import closing
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
+
+try:
+    import psycopg
+except ImportError:  # pragma: no cover
+    psycopg = None
 
 PURCHASE_PREFIX = "purchase_price_"
 SALES_PREFIX = "sales_price_"
@@ -89,11 +95,85 @@ def _read_latest_prices_uncached(path: Path) -> dict[str, dict[str, object]]:
     return result
 
 
-def latest_purchase_prices(export_dir: str | Path | None = None) -> dict[str, dict[str, object]]:
+def _read_db_latest_prices(price_type: str) -> dict[str, dict[str, object]]:
+    if psycopg is None:
+        return {}
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        return {}
+    try:
+        with closing(psycopg.connect(database_url, connect_timeout=3)) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT item_code, latest_price, price_date
+                    FROM tplus_latest_prices
+                    WHERE price_type = %s AND latest_price > 0
+                    """,
+                    (price_type,),
+                )
+                rows = cur.fetchall()
+    except Exception:
+        return {}
+    result: dict[str, dict[str, object]] = {}
+    for item_code, latest_price, price_date in rows:
+        code = str(item_code or "").strip()
+        if not code or latest_price is None:
+            continue
+        try:
+            price_val = float(latest_price)
+        except (TypeError, ValueError):
+            continue
+        if price_val <= 0:
+            continue
+        if isinstance(price_date, datetime):
+            date_text = price_date.strftime("%Y-%m-%d")
+        elif isinstance(price_date, date):
+            date_text = price_date.strftime("%Y-%m-%d")
+        else:
+            date_text = str(price_date or "").strip()[:10]
+        result[code] = {"price": price_val, "date": date_text}
+    return result
+
+
+def _merge_price_maps(
+    db_prices: dict[str, dict[str, object]],
+    file_prices: dict[str, dict[str, object]],
+) -> dict[str, dict[str, object]]:
+    if not db_prices:
+        return dict(file_prices)
+    merged: dict[str, dict[str, object]] = dict(db_prices)
+    for code, file_entry in file_prices.items():
+        existing = merged.get(code)
+        if existing is None:
+            merged[code] = file_entry
+            continue
+        file_date = str(file_entry.get("date") or "")
+        existing_date = str(existing.get("date") or "")
+        if file_date and (not existing_date or file_date > existing_date):
+            merged[code] = file_entry
+    return merged
+
+
+def latest_purchase_prices(
+    export_dir: str | Path | None = None,
+    *,
+    use_db: bool | None = None,
+) -> dict[str, dict[str, object]]:
     path = _latest_file(_resolve_dir(export_dir), PURCHASE_PREFIX)
-    return _read_latest_prices(path) if path else {}
+    file_prices = _read_latest_prices(path) if path else {}
+    should_use_db = (export_dir is None) if use_db is None else use_db
+    db_prices = _read_db_latest_prices("purchase") if should_use_db else {}
+    return _merge_price_maps(db_prices, file_prices)
 
 
-def latest_sales_prices(export_dir: str | Path | None = None) -> dict[str, dict[str, object]]:
+def latest_sales_prices(
+    export_dir: str | Path | None = None,
+    *,
+    use_db: bool | None = None,
+) -> dict[str, dict[str, object]]:
     path = _latest_file(_resolve_dir(export_dir), SALES_PREFIX)
-    return _read_latest_prices(path) if path else {}
+    file_prices = _read_latest_prices(path) if path else {}
+    should_use_db = (export_dir is None) if use_db is None else use_db
+    db_prices = _read_db_latest_prices("sales") if should_use_db else {}
+    return _merge_price_maps(db_prices, file_prices)

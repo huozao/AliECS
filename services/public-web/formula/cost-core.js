@@ -137,5 +137,46 @@
     return lowerIsBetter ? { best: low, worst: high } : { best: high, worst: low };
   }
 
-  return { DASH, recomputeRecipeCosts, buildCostMatrix, profitMetrics, profitTooltipText, bestWorstIndexes, pct, fixed3 };
+  const COST_LIST_SORT_DEFAULT = { sortKey: 'default', sortDir: 'asc' };
+
+  // 成本核算配方列表排序：支持按父件编码/名称/版本/子件数/状态/售价/三口径合价/毛利率排序。
+  // 售价、毛利率缺失（null/NaN）时在升降序下恒定压在最后，避免“无记录”跑到最前面。
+  function sortCostRecipes(recipes, args) {
+    const options = args || {};
+    const key = options.sortKey || 'default';
+    const list = Array.isArray(recipes) ? recipes.slice() : [];
+    if (key === 'default' || !key) return list;
+    const desc = options.sortDir === 'desc';
+    const getSalesPrice = options.getSalesPrice || ((r) => (r ? r.sales_price : null));
+    const getMargin = options.getMargin || (() => null);
+    const isDisabled = (r) => Boolean(r && r.disabled && String(r.disabled).trim() !== '' && String(r.disabled).trim() !== '0' && String(r.disabled).trim() !== '否' && String(r.disabled).trim().toLowerCase() !== 'false');
+    const cmpText = (a, b) => String(a || '').localeCompare(String(b || ''), 'zh-CN');
+    const byCodeVer = (a, b) => cmpText(a.parent_code, b.parent_code) || cmpText(a.version, b.version);
+
+    if (key === 'sales_price' || key === 'margin') {
+      const valueOf = (r) => numOrNaN(key === 'sales_price' ? getSalesPrice(r) : getMargin(r));
+      const valued = list.filter((r) => Number.isFinite(valueOf(r)));
+      const blank = list.filter((r) => !Number.isFinite(valueOf(r))).sort(byCodeVer);
+      valued.sort((a, b) => (valueOf(a) - valueOf(b)) || byCodeVer(a, b));
+      if (desc) valued.reverse();
+      return valued.concat(blank);
+    }
+
+    list.sort((a, b) => {
+      let diff = 0;
+      if (key === 'parent_code') diff = cmpText(a.parent_code, b.parent_code) || cmpText(a.version, b.version);
+      else if (key === 'parent_name') diff = cmpText(a.parent_name, b.parent_name) || byCodeVer(a, b);
+      else if (key === 'version') diff = cmpText(a.version, b.version) || cmpText(a.parent_code, b.parent_code);
+      else if (key === 'line_count') diff = (((a.lines && a.lines.length) || 0) - ((b.lines && b.lines.length) || 0)) || byCodeVer(a, b);
+      else if (key === 'disabled') diff = ((isDisabled(a) ? 1 : 0) - (isDisabled(b) ? 1 : 0)) || byCodeVer(a, b);
+      else if (key === 'system_total') diff = (num(a.system_total) - num(b.system_total)) || byCodeVer(a, b);
+      else if (key === 'current_total') diff = (num(a.current_total) - num(b.current_total)) || byCodeVer(a, b);
+      else if (key === 'simulated_total') diff = (num(a.simulated_total) - num(b.simulated_total)) || byCodeVer(a, b);
+      else diff = byCodeVer(a, b);
+      return desc ? -diff : diff;
+    });
+    return list;
+  }
+
+  return { DASH, recomputeRecipeCosts, buildCostMatrix, profitMetrics, profitTooltipText, bestWorstIndexes, COST_LIST_SORT_DEFAULT, sortCostRecipes, pct, fixed3 };
 }));

@@ -17,9 +17,14 @@ from tplus_datahub.core.utils import now_timestamp
 from tplus_datahub.storage.raw_writer import save_raw_response
 
 # 全量起始日：取足够早的下限（T+ Cloud 不存在更早账套数据），等价于“无下限/全量”。
-# 实测 GetReportData 接受 1990/2000 起始且结果不变；可用 env PRICE_SYNC_BEGIN_DATE 覆盖。
+# 当 DB 已有历史价格记录且未设置 PRICE_SYNC_BEGIN_DATE 时，自动从最新单据日期回溯 7 天增量拉取。
 DEFAULT_BEGIN_DATE = "2000-01-01"
+DEFAULT_INCREMENTAL_LOOKBACK_DAYS = 7
 DETAIL_ROW_TYPE = "D"
+_MODULE_TO_PRICE_TYPE = {
+    "purchase_price": "purchase",
+    "sales_price": "sales",
+}
 
 
 def number(value: Any) -> Any:
@@ -163,7 +168,7 @@ def sync_price_report(
         settings=runtime_settings,
         client=runtime_client,
         timestamp=run_timestamp,
-        begin_date=begin_date or _default_begin_date(),
+        begin_date=begin_date or _default_begin_date(module_name),
         end_date=end_date or _default_end_date(),
     )
     rows = map_report_rows(responses, report_config["columns"])
@@ -171,8 +176,31 @@ def sync_price_report(
     return rows
 
 
-def _default_begin_date() -> str:
-    return os.getenv("PRICE_SYNC_BEGIN_DATE", DEFAULT_BEGIN_DATE).strip() or DEFAULT_BEGIN_DATE
+def _lookback_days() -> int:
+    raw = os.getenv("PRICE_SYNC_LOOKBACK_DAYS", "").strip()
+    if not raw:
+        return DEFAULT_INCREMENTAL_LOOKBACK_DAYS
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return DEFAULT_INCREMENTAL_LOOKBACK_DAYS
+
+
+def _default_begin_date(module_name: str = "") -> str:
+    override = os.getenv("PRICE_SYNC_BEGIN_DATE", "").strip()
+    if override:
+        return override
+    price_type = _MODULE_TO_PRICE_TYPE.get(module_name)
+    if price_type:
+        try:
+            from tplus_datahub.jobs.sync_state import fetch_latest_price_date
+
+            latest = fetch_latest_price_date(price_type)
+            if latest is not None:
+                return (latest - timedelta(days=_lookback_days())).isoformat()
+        except Exception:
+            pass
+    return DEFAULT_BEGIN_DATE
 
 
 def _default_end_date() -> str:

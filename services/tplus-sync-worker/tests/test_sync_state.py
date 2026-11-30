@@ -456,3 +456,74 @@ class PaginationAndEmptyGuardTests(unittest.TestCase):
         self.assertIn("停用状态", note)
         self.assertIn("默认BOM", note)
 
+
+class PriceSyncStateTests(unittest.TestCase):
+    def test_upsert_price_records_writes_history_and_latest_with_date_guard(self):
+        from datetime import date
+        from decimal import Decimal
+        from tplus_datahub.jobs.sync_state import upsert_price_records
+
+        executed = []
+        next_id = 10
+
+        class FakeCur:
+            def execute(self, sql, params):
+                nonlocal next_id
+                executed.append((sql, params))
+                if "INTO tplus_price_history" in sql:
+                    next_id += 1
+                    self._last = (next_id,)
+                else:
+                    self._last = None
+
+            def fetchone(self):
+                return self._last
+
+        rows = [
+            {
+                "存货编码": "RM-001",
+                "存货": "树脂",
+                "规格型号": "A",
+                "计量单位": "kg",
+                "单据日期": "2026-11-10",
+                "单据编号": "PS-001",
+                "供应商编码": "SUP1",
+                "供应商": "甲公司",
+                "含税单价": 12.5,
+                "单价": 11.0,
+                "数量": 100,
+            },
+            {
+                "存货编码": "RM-001",
+                "存货": "树脂",
+                "规格型号": "A",
+                "计量单位": "kg",
+                "单据日期": "2026-11-20",
+                "单据编号": "PS-002",
+                "供应商编码": "SUP1",
+                "供应商": "甲公司",
+                "含税单价": 14.0,
+                "单价": 12.4,
+                "数量": 50,
+            },
+            {
+                "存货编码": "RM-002",
+                "存货": "色粉",
+                "单据日期": "2026-11-22",
+                "单据编号": "PS-003",
+                "含税单价": 0,  # 0 元赠品/异常行进历史但不污染兜底最新有效价
+                "数量": 1,
+            },
+        ]
+        stats = upsert_price_records(FakeCur(), "purchase", rows)
+        self.assertEqual({"history_upserted": 3, "latest_upserted": 1}, stats)
+        history_sqls = [item for item in executed if "INTO tplus_price_history" in item[0]]
+        latest_sqls = [item for item in executed if "INTO tplus_latest_prices" in item[0]]
+        self.assertEqual(3, len(history_sqls))
+        self.assertEqual(1, len(latest_sqls))
+        latest_sql, latest_params = latest_sqls[0]
+        self.assertIn("EXCLUDED.price_date >= tplus_latest_prices.price_date", latest_sql)
+        self.assertEqual("RM-001", latest_params[1])
+        self.assertEqual(Decimal("14.0"), latest_params[5])
+        self.assertEqual(date(2026, 11, 20), latest_params[6])
+

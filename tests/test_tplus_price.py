@@ -144,3 +144,19 @@ def test_export_price_rows_to_catalog_scanned_xlsx(tmp_path: Path) -> None:
     assert sales_path.name == "sales_price_20260614_120000.xlsx"
     assert purchase_path.exists()
     assert sales_path.exists()
+
+
+def test_default_begin_date_uses_incremental_lookback_when_db_has_history(monkeypatch) -> None:
+    from datetime import date
+    from tplus_datahub.jobs import sync_state
+    from tplus_datahub.modules import price_common
+
+    monkeypatch.delenv("PRICE_SYNC_BEGIN_DATE", raising=False)
+    monkeypatch.delenv("PRICE_SYNC_LOOKBACK_DAYS", raising=False)
+    monkeypatch.setattr(sync_state, "fetch_latest_price_date", lambda price_type: date(2026, 11, 20) if price_type == "purchase" else None)
+
+    assert price_common._default_begin_date("purchase_price") == "2026-11-13"
+    assert price_common._default_begin_date("sales_price") == price_common.DEFAULT_BEGIN_DATE
+
+    monkeypatch.setenv("PRICE_SYNC_BEGIN_DATE", "2026-01-01")
+    assert price_common._default_begin_date("purchase_price") == "2026-01-01"

@@ -618,6 +618,49 @@ class BackendRecipeRouteTests(unittest.TestCase):
         self.assertEqual(403, self.client.get(download_url, headers={"Authorization": f"Bearer {token_b}"}).status_code)
         self.assertEqual(200, self.client.get(download_url, headers={"Authorization": f"Bearer {token_a}"}).status_code)
 
+    def test_manual_prices_endpoints_require_cost_permission_and_persist(self) -> None:
+        from unittest.mock import patch
+        from app.routers import recipes as recipes_router
+
+        read_token = self._token(permissions=["formula.read"])
+        resp_forbidden = self.client.get("/v1/recipes/manual-prices", headers={"Authorization": f"Bearer {read_token}"})
+        self.assertEqual(403, resp_forbidden.status_code)
+
+        cost_token = self._token(permissions=["formula.cost.calculate"])
+        store = {
+            "material": {"C002": {"price": 26.5, "updated_by": "tester", "updated_at": "2026-11-30T00:00:00Z"}},
+            "sales": {"30122027-3027": {"price": 40.0, "updated_by": "tester", "updated_at": "2026-11-30T00:00:00Z"}},
+            "other_cost": {},
+        }
+        with patch.object(recipes_router, "_save_db_manual_prices", return_value=2) as save_mock, patch.object(
+            recipes_router, "_load_db_manual_prices", return_value=store
+        ):
+            put_resp = self.client.put(
+                "/v1/recipes/manual-prices",
+                headers={"Authorization": f"Bearer {cost_token}"},
+                json={
+                    "items": [
+                        {"scope_type": "material", "scope_key": "C002", "price": 26.5},
+                        {"scope_type": "sales", "scope_key": "30122027-3027", "price": 40.0},
+                    ]
+                },
+            )
+            self.assertEqual(200, put_resp.status_code)
+            self.assertEqual(2, put_resp.json()["updated"])
+            self.assertEqual(26.5, put_resp.json()["manual_prices_store"]["material"]["C002"]["price"])
+            save_mock.assert_called_once()
+
+            cost_resp = self.client.post(
+                "/v1/recipes/cost",
+                headers={"Authorization": f"Bearer {cost_token}"},
+                json={"query": "3027", "default_bom": "1", "manual_prices": {"C001": None}},
+            )
+            self.assertEqual(200, cost_resp.status_code)
+            data = cost_resp.json()
+            by_code = {line["child_code"]: line for line in data["recipes"][0]["lines"]}
+            self.assertAlmostEqual(26.5, by_code["C002"]["current_price"])
+            self.assertTrue(by_code["C002"]["manual_price_applied"])
+            self.assertIn("manual_prices_store", data)
 
 
 if __name__ == "__main__":
