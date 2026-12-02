@@ -434,6 +434,7 @@ def build_card(notification: Notification, image_keys: dict[str, str]) -> dict[s
 
     使用 JSON 2.0：支持 column_set 加权列和独立字号，适配日报的三列排版。
     """
+    compact_wechat_qr = notification.source == "wechat-digest" and notification.event == "wechat.login.qr"
     elements: list[dict[str, Any]] = []
     trend_elements: list[dict[str, Any]] = []
     shot_elements: list[dict[str, Any]] = []
@@ -546,10 +547,12 @@ def build_card(notification: Notification, image_keys: dict[str, str]) -> dict[s
             _notation(f"若原生按钮无响应，可使用[网页确认页（旧链接回退）]({fallback_confirm_url})")
         )
 
-    elements.append(_notation(f"{notification.source} · {notification.event}"))
+    if not compact_wechat_qr:
+        elements.append(_notation(f"{notification.source} · {notification.event}"))
 
+    title = notification.title.strip() if compact_wechat_qr else notification.display_title()
     header: dict[str, Any] = {
-        "title": {"tag": "plain_text", "content": notification.display_title()},
+        "title": {"tag": "plain_text", "content": title},
         "template": notification.theme or LEVEL_TEMPLATES.get(notification.level, "blue"),
     }
     if notification.subtitle.strip():

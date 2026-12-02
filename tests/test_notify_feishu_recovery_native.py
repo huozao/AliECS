@@ -91,6 +91,24 @@ def _collect_card_buttons(card: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 class TestWechatRecoveryNativeCards(unittest.TestCase):
+    def test_wechat_login_qr_renders_only_exact_title_account_and_image(self) -> None:
+        notification = Notification(
+            source="wechat-digest",
+            event="wechat.login.qr",
+            level="warn",
+            title="微信掉线，请扫码登录",
+            summary="微信号：wxid_exam…",
+            segments=[{"kind": "image", "image_ref": "qr"}],
+            images=[{"ref": "qr", "png_base64": "iVBORw0KGgo="}],
+            dedup_key="wechat-login:sample:1:qr",
+        )
+        card = feishu.build_card(notification, {"qr": "img_example"})
+        self.assertEqual(card["header"]["title"]["content"], notification.title)
+        elements = card["body"]["elements"]
+        self.assertEqual([element["tag"] for element in elements], ["markdown", "img"])
+        self.assertEqual(elements[0]["content"], notification.summary)
+        self.assertEqual(elements[1]["img_key"], "img_example")
+
     def test_default_flag_off_keeps_legacy_open_url_buttons(self) -> None:
         notif = _sample_recovery_notification()
         notif.buttons.extend(

@@ -231,6 +231,8 @@ OpenClaw 的 `/im/v1/messages` 调用仍保留在**会话传输适配器**内，
 
 ### 实时唤醒 SSE 与微信恢复原生入口
 
+飞书对 `wechat-digest` 的 `wechat.login.qr` 使用生产者提供的标题、微信号和二维码，不添加默认告警图标或来源页脚。重新生成二维码的确认卡沿用下述决策流程。
+
 [飞书恢复插件与无副作用测试卡](../../deploy/openclaw-feishu-recovery/README.md)单独安装。保留 OpenClaw 2026.6.5 时，飞书官方插件可同步返回受理提示，内置通道走原有固定命令和异步回复。原生卡片只覆盖微信和 Telegram 登录恢复。启用前先在测试群验证真实回调、操作者和群白名单。原生按钮与网页确认页使用同一个实时唤醒通道。迁移 `0067_notify_recovery_card_receipts.sql` 记录投递回执，用于在旧卡显示最终发送状态。中枢业务角色从受保护的 `notify-recovery.env` 获取开关与专用授权配置。
 
 <!-- nav-check-python: services/backend-api/app/notify/decision_realtime.py:notify_decision_wake -->
