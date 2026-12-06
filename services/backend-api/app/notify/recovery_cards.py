@@ -16,6 +16,10 @@ _STATUS = {
     "skipped": "已记录，暂不处理",
     "unconfirmed": "新二维码送达尚未确认，请查看最新通知。",
 }
+_WECHAT_STATUS = {
+    "generating": "已收到，正在核对微信状态。",
+    "unconfirmed": "请求已受理，新二维码尚未确认发出。请查看最新通知。",
+}
 
 
 def record_receipt(conn, delivery_id, notification, receipt):
@@ -83,8 +87,11 @@ def refresh_cards(conn, limit):
                 break
             delivery_id, message_id, profile, key, stage = row
             service = "Telegram" if key.startswith("telegram-login:") else "微信"
+            text = _STATUS[stage]
+            if service == "微信":
+                text = _WECHAT_STATUS.get(stage, text)
             try:
-                feishu.update_recovery_card(profile or "COMPANY_A", message_id, service + " 登录恢复", _STATUS[stage])
+                feishu.update_recovery_card(profile or "COMPANY_A", message_id, service + " 登录恢复", text)
             except Exception as exc:
                 logger.warning("recovery card update failed delivery=%s error=%s", delivery_id, type(exc).__name__)
                 cur.execute(

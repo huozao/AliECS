@@ -241,7 +241,7 @@ describe("feishu-recovery command execution (offline mock HTTP)", () => {
     });
     assert.equal(res.continueAgent, undefined);
     assert.match(res.text, /✅ 已记录微信恢复选择：重新生成二维码（regen）/);
-    assert.match(res.text, /不会再生成第二张卡片/);
+    assert.match(res.text, /已收到，正在核对微信状态/);
   });
 
   it("handles 4xx rejection and unknown 5xx/network errors without replay or second card", async () => {
@@ -332,9 +332,9 @@ describe("official Feishu interactive callback", () => {
       return Response.json({ ok: true, decision_key: "wechat-login:example:1", option_key: "regen" });
     });
     const response = await registerHandler()(callback);
-    assert.deepEqual(response.toast, { type: "success", content: "已受理，正在生成二维码。" });
+    assert.deepEqual(response.toast, { type: "success", content: "已收到，正在核对微信状态。" });
     assert.equal(response.card.type, "raw");
-    assert.deepEqual(response.card.data.body.elements, [{ tag: "markdown", content: "正在生成新二维码" }]);
+    assert.deepEqual(response.card.data.body.elements, [{ tag: "markdown", content: "已收到，正在核对微信状态。" }]);
     assert.equal(fetch.mock.callCount(), 1);
   });
 
