@@ -537,6 +537,28 @@ class TransactionalFakePostgres:
             return d_id, token
 
 
+class RecoveryCardCopyTests(unittest.TestCase):
+    def test_wechat_card_reports_pending_and_receipt_states(self) -> None:
+        _ensure_backend_app()
+        from app.notify import recovery_cards
+
+        conn = mock.MagicMock()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [
+            (1, "om_retry", "TEST", "wechat-login:123:1", "generating"),
+            (1, "om_retry", "TEST", "wechat-login:123:1", "unconfirmed"),
+            (1, "om_retry", "TEST", "wechat-login:123:1", "sent"),
+            None,
+        ]
+        with mock.patch.object(recovery_cards.feishu, "update_recovery_card") as update:
+            recovery_cards.refresh_cards(conn, 4)
+        self.assertEqual(update.call_args_list, [
+            mock.call("TEST", "om_retry", "微信 登录恢复", "已收到，正在核对微信状态。"),
+            mock.call("TEST", "om_retry", "微信 登录恢复", "请求已受理，新二维码尚未确认发出。请查看最新通知。"),
+            mock.call("TEST", "om_retry", "微信 登录恢复", "新二维码已发出，请扫描最新一张。"),
+        ])
+
+
 class RecoveryRealtimeTests(unittest.TestCase):
     def setUp(self) -> None:
         _ensure_backend_app()

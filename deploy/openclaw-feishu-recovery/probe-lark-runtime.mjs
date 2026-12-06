@@ -138,7 +138,7 @@ try {
   assert.equal(choiceBodies.length, 0);
   const value = { action: `wechat-recovery:choose ${decisionKey} regen` };
   const business = await click("business", value);
-  assert.equal(business.toast?.content, "已受理，正在生成二维码。");
+  assert.equal(business.toast?.content, "已收到，正在核对微信状态。");
   assert.ok(business.elapsedMs < 3000, "业务回调在飞书时限内答复");
   await click("duplicate", value);
   const denied = await click("denied", { action: `wechat-recovery:choose ${decisionKey} skip` }, { user_id: operatorId });

@@ -359,16 +359,17 @@ async function executeRecoveryAction(ctx, options) {
         toast: { type: "info", content: "该选择已记录，请查看最新通知。" },
       };
     }
+    const wechatRegen = parsedCmd.optionKey === "regen" && parsedCmd.decisionKey.startsWith("wechat-login:");
     return {
       text: [
         `✅ 已记录微信恢复选择：${label}（${parsedCmd.optionKey}）`,
         `决策键：${parsedCmd.decisionKey}`,
-        "后续处理由中枢异步执行或保持当前状态；本回调不会再生成第二张卡片。",
+        wechatRegen ? WECHAT_REGEN_ACK : "后续处理由中枢异步执行或保持当前状态；本回调不会再生成第二张卡片。",
       ].join("\n"),
       recoveryCard: recoveryStatusCard(parsedCmd.decisionKey, parsedCmd.optionKey),
       toast: {
         type: "success",
-        content: parsedCmd.optionKey === "regen" ? "已受理，正在生成二维码。" : "已记录，暂不处理。",
+        content: wechatRegen ? WECHAT_REGEN_ACK : REGEN_TOAST[parsedCmd.optionKey],
       },
     };
   }
@@ -399,9 +400,15 @@ export async function handleRecoveryCommand(ctx, options = {}) {
   return { text };
 }
 
+const WECHAT_REGEN_ACK = "已收到，正在核对微信状态。";
+const REGEN_TOAST = { regen: "已受理，正在生成二维码。", skip: "已记录，暂不处理。" };
+
 function recoveryStatusCard(decisionKey, optionKey) {
   const service = decisionKey.startsWith("telegram-login:") ? "Telegram" : "微信";
-  const status = optionKey === "regen" ? "正在生成新二维码" : "已记录，暂不处理";
+  let status = "已记录，暂不处理";
+  if (optionKey === "regen") {
+    status = service === "微信" ? WECHAT_REGEN_ACK : "正在生成新二维码";
+  }
   return {
     schema: "2.0",
     config: { update_multi: true },
