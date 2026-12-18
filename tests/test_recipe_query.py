@@ -339,13 +339,83 @@ class RecipeQueryTests(unittest.TestCase):
         by_code = {line["child_code"]: line for line in recipe["lines"]}
         self.assertEqual(80.0, by_code["NEWBAG01"]["simulated_quantity"])
         self.assertEqual(0.0, by_code["NEWBAG01"]["simulated_ratio"])
-        self.assertEqual(0.0, by_code["NEWBAG01"]["simulated_amount"])
+        self.assertTrue(by_code["NEWBAG01"]["excluded"])
+        self.assertTrue(by_code["NEWBAG01"]["cost_by_batch"])
+        # 包装袋不进原料占比分母，但按 (数量 × 单价) / 主料总重(kg) 分摊进每 kg 成本：
+        # 原锅：40 * 1 / 25 = 1.6；模拟：80 * 1 / 25 = 3.2。
+        self.assertAlmostEqual(1.6, by_code["NEWBAG01"]["system_amount"])
+        self.assertAlmostEqual(3.2, by_code["NEWBAG01"]["simulated_amount"])
         # 模拟分母只剩 10kg + 15kg(15000g) = 25kg。
         self.assertAlmostEqual(0.4, by_code["C100"]["simulated_ratio"])
         self.assertAlmostEqual(0.6, by_code["C200"]["simulated_ratio"])
         self.assertAlmostEqual(1.2, by_code["C100"]["simulated_amount"])
         self.assertAlmostEqual(2.4, by_code["C200"]["simulated_amount"])
-        self.assertAlmostEqual(3.6, recipe["simulated_total"])
+        self.assertAlmostEqual(6.8, recipe["simulated_total"])
+
+    def test_packaging_cost_allocated_by_batch_and_color_pack_excluded(self) -> None:
+        from app.recipes.bom_query import calculate_recipe_costs, query_recipe_workbook
+
+        source = self.tmp_path / "bom_pkg_and_color_pack.xlsx"
+        wb = Workbook()
+        material = wb.active
+        material.title = "物料清单"
+        material.append(["父件编码", "父件名称", "规格型号", "版本号", "计量单位", "生产数量", "默认BOM", "停用"])
+        material.append(["PKG-DEMO", "含包装与色粉包示例", "X", "V1", "kg", 20, 1, 0])
+        component = wb.create_sheet("子件明细")
+        component.append(["版本号", "父件编码", "子件编码", "子件名称", "规格型号", "计量单位", "需用数量", "系统单价"])
+        component.append(["V1", "PKG-DEMO", "MAT-1", "主料1", "A", "kg", 15, 10])
+        component.append(["V1", "PKG-DEMO", "MAT-2", "主料2", "B", "kg", 5, 20])
+        component.append(["V1", "PKG-DEMO", "BAG-STR", "有字包装袋", "P", "条", 2, 1.5])
+        # 单位误标为 kg 的小包装袋也必须归为包装辅材：不进分母，按数量×单价/主料总重分摊。
+        component.append(["V1", "PKG-DEMO", "BAG-KG", "PE包装袋-1公斤", "P", "kg", 100, 0.2])
+        # 色粉包无论单位是「份」还是误标为「kg」，既不进分母也不计成本。
+        component.append(["V1", "PKG-DEMO", "COL-FEN", "色粉包（份）", "C", "份", 1, 99])
+        component.append(["V1", "PKG-DEMO", "COL-KG", "色粉包", "C", "kg", 1, 88])
+        wb.save(source)
+
+        result = query_recipe_workbook(source, query_text="PKG-DEMO", default_bom="1")
+        recipes = calculate_recipe_costs(
+            result,
+            manual_prices={"BAG-STR": 2.0, "COL-FEN": 500.0},
+            simulated_quantities={"MAT-1": 35, "BAG-STR": 4, "COL-FEN": 3},
+        )
+        self.assertEqual(1, len(recipes))
+        rec = recipes[0]
+        by_code = {line["child_code"]: line for line in rec["lines"]}
+
+        # 原主料分母 = 15 + 5 = 20kg（不含任何袋子或色粉包）
+        self.assertAlmostEqual(0.75, by_code["MAT-1"]["ratio"])
+        self.assertAlmostEqual(0.25, by_code["MAT-2"]["ratio"])
+
+        # 包装袋不计比例，但按锅分摊成本
+        self.assertTrue(by_code["BAG-STR"]["excluded"])
+        self.assertTrue(by_code["BAG-STR"]["cost_by_batch"])
+        self.assertEqual(0.0, by_code["BAG-STR"]["ratio"])
+        self.assertAlmostEqual(2 * 1.5 / 20, by_code["BAG-STR"]["system_amount"])
+        self.assertAlmostEqual(2 * 2.0 / 20, by_code["BAG-STR"]["current_amount"])
+        # 模拟主料分母 = 35 + 5 = 40kg；模拟包装袋 4 * 2.0 / 40 = 0.2
+        self.assertAlmostEqual(4 * 2.0 / 40, by_code["BAG-STR"]["simulated_amount"])
+
+        self.assertTrue(by_code["BAG-KG"]["excluded"])
+        self.assertTrue(by_code["BAG-KG"]["cost_by_batch"])
+        self.assertEqual(0.0, by_code["BAG-KG"]["ratio"])
+        self.assertAlmostEqual(100 * 0.2 / 20, by_code["BAG-KG"]["system_amount"])
+        self.assertAlmostEqual(100 * 0.2 / 40, by_code["BAG-KG"]["simulated_amount"])
+
+        # 色粉包（份 / kg）均不计比例且成本恒为 0
+        for col_code in ("COL-FEN", "COL-KG"):
+            self.assertTrue(by_code[col_code]["excluded"])
+            self.assertFalse(by_code[col_code]["cost_by_batch"])
+            self.assertEqual(0.0, by_code[col_code]["ratio"])
+            self.assertEqual(0.0, by_code[col_code]["simulated_ratio"])
+            self.assertEqual(0.0, by_code[col_code]["system_amount"])
+            self.assertEqual(0.0, by_code[col_code]["current_amount"])
+            self.assertEqual(0.0, by_code[col_code]["simulated_amount"])
+
+        # 三口径合价 = 主料成本 + 包装袋分摊成本
+        self.assertAlmostEqual(0.75 * 10 + 0.25 * 20 + 0.15 + 1.0, rec["system_total"])
+        self.assertAlmostEqual(0.75 * 10 + 0.25 * 20 + 0.20 + 1.0, rec["current_total"])
+        self.assertAlmostEqual((35 / 40) * 10 + (5 / 40) * 20 + 0.20 + 0.5, rec["simulated_total"])
 
     def test_cost_uses_fallback_price_column_as_system_price(self) -> None:
         from app.recipes.bom_query import calculate_recipe_costs, query_recipe_workbook
