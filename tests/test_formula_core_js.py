@@ -113,16 +113,26 @@ check('build_cost_matrix_unions_and_sorts', () => {
 
 check('recompute_matches_backend_formula', () => {
   const recipe = { lines: [
-    { child_code: 'C100', quantity: 20, cost_unit_factor: 1, excluded: false, ratio: 0.8, system_price: 3, system_amount: 2.4 },
-    { child_code: 'C200', quantity: 5000, cost_unit_factor: 0.001, excluded: false, ratio: 0.2, system_price: 4, system_amount: 0.8 },
-    { child_code: 'BAG', quantity: 40, cost_unit_factor: 1, excluded: true, ratio: 0, system_price: 1, system_amount: 0 },
+    { child_code: 'C100', quantity: 20, cost_unit_factor: 1, excluded: false, cost_by_batch: false, ratio: 0.8, system_price: 3, system_amount: 2.4 },
+    { child_code: 'C200', quantity: 5000, cost_unit_factor: 0.001, excluded: false, cost_by_batch: false, ratio: 0.2, system_price: 4, system_amount: 0.8 },
+    { child_code: 'BAG', quantity: 40, cost_unit_factor: 1, excluded: true, cost_by_batch: true, ratio: 0, system_price: 1, system_amount: 1.6 },
+    { child_code: 'COLOR', quantity: 1, cost_unit_factor: 1, excluded: true, cost_by_batch: false, ratio: 0, system_price: 50, system_amount: 0 },
   ] };
-  CostCore.recomputeRecipeCosts(recipe, { C100: 5 }, {});
-  assert.ok(Math.abs(recipe.current_total - (0.8 * 5 + 0.2 * 4)) < 1e-12);
-  // 排除行不进模拟分母：20kg + 5kg = 25kg
+  CostCore.recomputeRecipeCosts(recipe, { C100: 5, BAG: 1.5, COLOR: 99 }, { BAG: 50, COLOR: 3 });
+  // 主料分母 = 20kg + 5kg = 25kg；包装袋当前分价 = 40*1.5/25 = 2.4，模拟分价 = 50*1.5/25 = 3.0；色粉包恒为 0
+  assert.ok(Math.abs(recipe.current_total - (0.8 * 5 + 0.2 * 4 + 2.4)) < 1e-12);
+  assert.ok(Math.abs(recipe.simulated_total - (0.8 * 5 + 0.2 * 4 + 3.0)) < 1e-12);
   const bag = recipe.lines[2];
+  const color = recipe.lines[3];
   assert.strictEqual(bag.simulated_ratio, 0);
+  assert.ok(Math.abs(bag.current_amount - 2.4) < 1e-12);
+  assert.ok(Math.abs(bag.simulated_amount - 3.0) < 1e-12);
+  assert.strictEqual(color.current_amount, 0);
+  assert.strictEqual(color.simulated_amount, 0);
   assert.ok(Math.abs(recipe.lines[0].simulated_ratio - 0.8) < 1e-12);
+  const tip = CostCore.profitTooltipText({ salesPrice: 10, systemCost: 4.8, currentCost: 7.2, simulatedCost: 7.8, otherCost: 0.5 });
+  assert.ok(tip.includes('包装袋按锅分摊成本'));
+  assert.ok(tip.includes('色粉包'));
 });
 
 check('best_worst_needs_two_distinct_values', () => {

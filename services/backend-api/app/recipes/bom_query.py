@@ -135,6 +135,8 @@ CUSTOM_COLUMNS_ORDER = [
 ]
 
 SKIP_CHILD_CODES = {"30008", "30004", "90011", "30009", "90024", "03000012", "3000011", "0300001"}
+PACKAGING_NAME_KEYWORDS = ("包装袋", "吨袋", "袋子")
+COLOR_PACK_NAME_KEYWORDS = ("色粉包",)
 # ⚠️ 旧写法 `SKIP_RATIO_UNITS = {"条", "个"}`（黑名单枚举非质量单位）自 2026-08-20 起确认会静默失效：
 # 单位「份」的色粉包不在名单里，被错误算进某本成品 BOM 的比例分母（101.5，应为 100.5），
 # 8 个 kg 子件的比例全被压低约 1%，页面不报任何异常。这是同一个坑第二次（第一次是 HYD-0601 新包装袋）。
@@ -350,6 +352,21 @@ def _warn_unknown_units(unit: pd.Series) -> None:
         logger.warning("BOM 出现未识别的计量单位（不参与比例分母，如属质量单位请补进 MASS_UNITS）：%s", unknown)
 
 
+def _is_color_pack_child(child_name: str) -> bool:
+    name = normalize_cell(child_name)
+    return bool(name) and any(keyword in name for keyword in COLOR_PACK_NAME_KEYWORDS)
+
+
+def _is_packaging_child(child_code: str, child_name: str) -> bool:
+    if _is_color_pack_child(child_name):
+        return False
+    code = normalize_cell(child_code)
+    if code in SKIP_CHILD_CODES:
+        return True
+    name = normalize_cell(child_name)
+    return bool(name) and any(keyword in name for keyword in PACKAGING_NAME_KEYWORDS)
+
+
 def compute_ratio_series(df: pd.DataFrame) -> pd.Series:
     qty = pd.to_numeric(df.get("需用数量"), errors="coerce")
     # 缺列时给空字符串 Series 而不是裸 str：裸 str 没有 .isin，下一行会直接 AttributeError
@@ -357,7 +374,11 @@ def compute_ratio_series(df: pd.DataFrame) -> pd.Series:
     unit = df.get("计量单位_子件").astype(str).str.strip() if "计量单位_子件" in df.columns else pd.Series("", index=df.index, dtype="object")
     qty_kg = qty.where(~unit.isin(GRAM_UNITS), qty / 1000)
     child = df.get("子件编码").astype(str).str.strip() if "子件编码" in df.columns else pd.Series("", index=df.index, dtype="object")
-    mask = qty_kg.notna() & (~child.isin(SKIP_CHILD_CODES))
+    child_name = df.get("子件名称").astype(str).str.strip() if "子件名称" in df.columns else pd.Series("", index=df.index, dtype="object")
+    skip_name_mask = pd.Series(False, index=df.index, dtype="bool")
+    for keyword in PACKAGING_NAME_KEYWORDS + COLOR_PACK_NAME_KEYWORDS:
+        skip_name_mask |= child_name.str.contains(keyword, na=False, regex=False)
+    mask = qty_kg.notna() & (~child.isin(SKIP_CHILD_CODES)) & (~skip_name_mask)
     # 判据反转（黑名单→白名单）会把降级方向一并翻转：旧写法下「缺单位列」＝不排除任何行，
     # 新写法下同一个位置若不加这层 if 就变成排除所有行、整批配方比例全空。缺列必须保持不过滤。
     if "计量单位_子件" in df.columns:
@@ -924,9 +945,9 @@ def _normalized_float_mapping(values: dict[str, float] | None) -> dict[str, floa
     return result
 
 
-def _ratio_excluded(child_code: str, unit: str) -> bool:
-    # 与 compute_ratio_series 同一套判据：只有质量单位进分母（模拟比例的分母也走这里）。
-    return child_code in SKIP_CHILD_CODES or unit not in MASS_UNITS
+def _ratio_excluded(child_code: str, unit: str, child_name: str = "") -> bool:
+    # 与 compute_ratio_series 同一套判据：只有非包装/非色粉包的质量单位子件进分母（模拟比例的分母也走这里）。
+    return _is_color_pack_child(child_name) or _is_packaging_child(child_code, child_name) or unit not in MASS_UNITS
 
 
 def _safe_manual_prices(values: dict[str, float] | None) -> dict[str, float]:
@@ -976,20 +997,26 @@ def calculate_recipe_costs(
         current_total = 0.0
         simulated_total = 0.0
         group = group.reset_index(drop=True)
-        simulated_inputs: list[tuple[str, str, float, float]] = []
+        base_denom = 0.0
+        simulated_denom = 0.0
         for _, row in group.iterrows():
             child_code = normalize_cell(row.get("子件编码"))
+            child_name = normalize_cell(row.get("子件名称"))
             unit = normalize_cell(row.get("计量单位_子件"))
             quantity = _float_or_zero(row.get("需用数量"))
             simulated_quantity = simulated_quantities.get(child_code, quantity)
-            simulated_inputs.append((child_code, unit, simulated_quantity, _cost_quantity(simulated_quantity, unit)))
-        simulated_denom = sum(cost_qty for child_code, unit, _, cost_qty in simulated_inputs if not _ratio_excluded(child_code, unit))
+            if not _ratio_excluded(child_code, unit, child_name):
+                base_denom += _cost_quantity(quantity, unit)
+                simulated_denom += _cost_quantity(simulated_quantity, unit)
 
         for _, row in group.iterrows():
             child_code = normalize_cell(row.get("子件编码"))
+            child_name = normalize_cell(row.get("子件名称"))
             unit = normalize_cell(row.get("计量单位_子件"))
             quantity = _float_or_zero(row.get("需用数量"))
             cost_quantity = _cost_quantity(row.get("需用数量"), unit)
+            excluded = _ratio_excluded(child_code, unit, child_name)
+            cost_by_batch = excluded and _is_packaging_child(child_code, child_name)
             # 系统单价优先取该子件的最新采购含税单价；无采购记录才回退 BOM 自带系统单价。
             system_price = _float_or_zero(row.get("系统单价"))
             system_price_date = None
@@ -999,29 +1026,43 @@ def calculate_recipe_costs(
                 system_price_date = purchase_record.get("date") or None
             manual_price = manual_prices.get(child_code)
             current_price = system_price if manual_price is None else float(manual_price)
-            # 分价按「比例 × 单价」计（不是数量 × 单价）。
-            ratio_value = _float_or_zero(row.get("比例"))
-            system_amount = ratio_value * system_price
-            current_amount = ratio_value * current_price
             simulated_quantity = simulated_quantities.get(child_code, quantity)
-            simulated_ratio = 0.0
-            if simulated_denom > 0 and not _ratio_excluded(child_code, unit):
-                simulated_ratio = _cost_quantity(simulated_quantity, unit) / simulated_denom
-            simulated_amount = simulated_ratio * current_price
+            if cost_by_batch:
+                # 包装袋/吨袋不进原料占比分母，但按「(数量 × 单价) ÷ 整锅主料总重(kg)」分摊进每 kg 成本。
+                ratio_value = 0.0
+                simulated_ratio = 0.0
+                system_amount = (quantity * system_price / base_denom) if base_denom > 0 else 0.0
+                current_amount = (quantity * current_price / base_denom) if base_denom > 0 else 0.0
+                simulated_amount = (simulated_quantity * current_price / simulated_denom) if simulated_denom > 0 else 0.0
+            elif excluded:
+                # 色粉包及其他非质量单位排除项不计比例也不计成本。
+                ratio_value = 0.0
+                simulated_ratio = 0.0
+                system_amount = 0.0
+                current_amount = 0.0
+                simulated_amount = 0.0
+            else:
+                # 主料分价按「比例 × 单价」计（不是数量 × 单价）。
+                ratio_value = _float_or_zero(row.get("比例"))
+                system_amount = ratio_value * system_price
+                current_amount = ratio_value * current_price
+                simulated_ratio = (_cost_quantity(simulated_quantity, unit) / simulated_denom) if simulated_denom > 0 else 0.0
+                simulated_amount = simulated_ratio * current_price
             system_total += system_amount
             current_total += current_amount
             simulated_total += simulated_amount
             lines.append(
                 {
                     "child_code": child_code,
-                    "child_name": normalize_cell(row.get("子件名称")),
+                    "child_name": child_name,
                     "spec": normalize_cell(row.get("规格型号_子件")),
                     "unit": unit,
                     "quantity": quantity,
                     "cost_quantity": cost_quantity,
-                    "excluded": _ratio_excluded(child_code, unit),
+                    "excluded": excluded,
+                    "cost_by_batch": cost_by_batch,
                     "cost_unit_factor": (1.0 / 1000 if unit in GRAM_UNITS else 1.0),
-                    "ratio": _float_or_zero(row.get("比例")),
+                    "ratio": ratio_value,
                     "system_price": system_price,
                     "system_price_date": system_price_date,
                     "current_price": current_price,

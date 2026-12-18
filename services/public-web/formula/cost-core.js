@@ -21,21 +21,32 @@
     const lines = (recipe && recipe.lines) || [];
     const prices = manualPrices || {};
     const quantities = simulatedQuantities || {};
-    let denom = 0;
+    let baseDenom = 0;
+    let simDenom = 0;
     lines.forEach((line) => {
       const manual = prices[line.child_code];
       line.current_price = isBlank(manual) ? num(line.system_price) : Number(manual);
       line.manual_price_applied = !isBlank(manual);
       const sim = quantities[line.child_code];
       line.simulated_quantity = isBlank(sim) ? num(line.quantity) : Number(sim);
-      if (!line.excluded) denom += num(line.cost_unit_factor || 1) * num(line.simulated_quantity);
+      if (!line.excluded) {
+        baseDenom += num(line.cost_unit_factor || 1) * num(line.quantity);
+        simDenom += num(line.cost_unit_factor || 1) * num(line.simulated_quantity);
+      }
     });
     let systemTotal = 0, currentTotal = 0, simulatedTotal = 0;
     lines.forEach((line) => {
-      line.current_amount = num(line.ratio) * num(line.current_price);
-      const simCostQty = num(line.cost_unit_factor || 1) * num(line.simulated_quantity);
-      line.simulated_ratio = (line.excluded || denom <= 0) ? 0 : simCostQty / denom;
-      line.simulated_amount = line.simulated_ratio * num(line.current_price);
+      if (line.cost_by_batch) {
+        // 包装袋/吨袋不进原料占比分母，按「(数量 × 单价) ÷ 整锅主料总重(kg)」分摊进每 kg 成本。
+        line.current_amount = baseDenom > 0 ? (num(line.quantity) * num(line.current_price)) / baseDenom : 0;
+        line.simulated_ratio = 0;
+        line.simulated_amount = simDenom > 0 ? (num(line.simulated_quantity) * num(line.current_price)) / simDenom : 0;
+      } else {
+        line.current_amount = num(line.ratio) * num(line.current_price);
+        const simCostQty = num(line.cost_unit_factor || 1) * num(line.simulated_quantity);
+        line.simulated_ratio = (line.excluded || simDenom <= 0) ? 0 : simCostQty / simDenom;
+        line.simulated_amount = line.simulated_ratio * num(line.current_price);
+      }
       systemTotal += num(line.system_amount);
       currentTotal += num(line.current_amount);
       simulatedTotal += num(line.simulated_amount);
@@ -61,6 +72,7 @@
             spec: line.spec || '',
             unit: line.unit || '',
             excluded: Boolean(line.excluded),
+            cost_by_batch: Boolean(line.cost_by_batch),
             cells: {},
           });
         }
@@ -117,8 +129,8 @@
       lines.push(`${label}加成率 = ${head} ÷ ${fixed3(cost)} = ${pct(metrics.markup)}`);
     });
     lines.push('');
-    lines.push('成本口径：合价只含进比例分母的原料（每 kg）。');
-    lines.push('包装袋、色粉包等不计比例的子件不在内，请计入「其他综合成本」。');
+    lines.push('成本口径：合价含原料每 kg 成本及包装袋按锅分摊成本。');
+    lines.push('色粉包、人工等不在内，请计入「其他综合成本」。');
     return lines.join('\n');
   }
 
