@@ -258,6 +258,21 @@ SELECT record_key, last_seen_at, missing_since FROM tplus_bom_records WHERE reco
   - 只有经确认完整的全量模式（`scheduled_full` / `full_bom` 且 `complete_full=True`、非空）才允许调用 `_mark_missing_records` / `_mark_missing_records_with_history`；
   - 增量模式（`mode="incremental"`）永不剪枝，且配置了 `DATABASE_URL` 时若 DB 事务/组装全量失败，拒绝将部分增量导出覆盖全量 `bom_*.xlsx`；全量返回异常空结果（库内仍有有效 BOM）时中止覆盖，保留上一批有效视图。
 - **同步证据关联与显式幂等回填**：快照创建与 `tplus_bom_history` 写库在同一事务内关联 `source_snapshot_id` / `last_seen_snapshot_id` / `missing_snapshot_id`，随后写入 `integration_sync_runs` 后由 `attach_sync_run_to_bom_evidence` 补全 `source_sync_run_id` / `last_seen_sync_run_id` / `missing_sync_run_id`。0065 前存量或留空 `business_hash` 可通过 `backfill_bom_history`（`PYTHONPATH=src:. python -m tplus_datahub.jobs.sync_state --backfill`）幂等补全，也可在同步首轮自动校准。
+
+## T+ OpenAPI 原地修改 BOM 与计量单位/存货修改约束（2026-12-18 实测）
+
+- **计量单位接口大小写敏感**：查询与新建计量单位路径为 `/tplus/api/v2/Unit/Query` 与 `/tplus/api/v2/Unit/Create`（首字母大写 `Unit`；小写 `unit` 返回 HTTP 404）。新建单位载荷为 `{"dto": {"Code": "<编码>", "Name": "<单位名>"}}`。
+- **已使用存货禁改主计量单位**：`/tplus/api/v2/inventory/Update` 对 T+ 标记为「已使用」的存货，即使清空现行 BOM 引用且现存量/出入库流水为 0，仍会返回业务拒绝（`已使用的存货，计价方式、单计量、计量单位、计量单位组、自由项、必输（自由项），不允许修改！`）。需要切换计量单位（如 `kg` → `份`）时，应新建目标单位的新存货编码并替换各 BOM 子件引用。
+- **已审核 BOM 原地修改闭环（不产生多余版本号）**：
+  1. 调 `/tplus/api/v2/bom/UnAudit`（`{"dto": {"ID": "<bom_id>", "Code": "<父件编码>", "Version": "<版本号>"}}`）将 BOM 反审为 `VoucherState.Code = "00"`（未审）；
+  2. **重新调用** `/tplus/api/v2/bom/Query` 获取反审核后的最新主表并发时间戳 `Ts` 与原子件 `ID`/`Ts`（缺 `ID` 报 `apiParam参数:[voucherID]不能为空`，缺/旧 `Ts` 报 `并发错误,时间戳(ts)丢失`）；
+  3. 调 `/tplus/api/v2/bom/Update`（`{"dto": {"ID": ..., "Ts": ..., "Inventory": ..., "Unit": ..., "Version": ..., "ProduceQuantity": ..., "YieldRate": ..., "IsDefaultBom": ..., "BOMChildDTOs": [...]}}`）。`BOMChildDTOs` 行级 `Status` 实测语义：
+     - `Status: 0`：保留原行不变（须带原 `ID` 与 `Ts`）；
+     - `Status: 1`：新增子件行（**不带 `Status: 1` 会被 T+ 静默忽略，返回 200 但子件不入库**）；
+     - `Status: 3`：删除原行（仅在数组里省略原行不会删除，必须显式保留该行 `ID`/`Ts` 并置 `Status: 3`）；
+  4. 调 `/tplus/api/v2/bom/Audit` 恢复为 `VoucherState.Code = "01"`（生效），并再次 `bom/Query` 核验子件条数、数量、单位与审核状态；
+  5. 审核通过后畅捷通会自动推送 `Bom_Audit` 事件进 `integration_sync_requests`，由 `tplus-sync-worker` 逐条增量刷新数据库与主站 BOM Excel，批量调用建议每条间保留约 0.3s 节流并处理 `EXSV0011` 限流重试。
+- **与主站配方成本核算的联动口径**：色粉包以非质量单位 `份`（及名称含 `色粉包`）全口径排除出主站占比分母与成本合价；包装袋/吨袋/袋子（含单位误标 `kg` 的小袋）排除出占比分母但按 `(数量 × 单价) ÷ 整锅主料总重(kg)` 自动分摊进每 kg 成本（详见 [formula](formula.md#成本核算的利润口径)）。
 - **回退**：`0068` 与 `0069` 仅做兼容性增量扩展并保留全部 `tplus_bom_records` 现有输出，升级前后现行 BOM 输出一致；如需业务侧关闭历史展示，撤销角色 `formula.history.read` 权限即可立即关闭，无需回退表结构或删除历史数据。
 
 <!-- 本文点名的符号，改名时本文必须同批更新；校验器会拦 -->
